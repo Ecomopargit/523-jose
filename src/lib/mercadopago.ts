@@ -385,7 +385,9 @@ export function verifyMercadoPagoWebhook(input: {
   const hash = parts.v1;
   if (!ts || !hash) return false;
 
-  const manifest = `id:${input.dataId};request-id:${input.xRequestId || ""};ts:${ts};`;
+  // Regra do Mercado Pago: ids alfanuméricos (ex.: ORD...) entram em minúsculas no manifesto.
+  const manifestId = /^[a-z0-9]+$/i.test(input.dataId) ? input.dataId.toLowerCase() : input.dataId;
+  const manifest = `id:${manifestId};request-id:${input.xRequestId || ""};ts:${ts};`;
   const expected = createHmac("sha256", secret).update(manifest).digest("hex");
 
   try {

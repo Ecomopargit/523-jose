@@ -1,8 +1,10 @@
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
 
 import { auth } from "../lib/firebase";
 import { ensureMemberProfile, getMember } from "../lib/members";
+import { reconcilePayments } from "../lib/payments-reconcile";
 import { registerExpoPushToken, unregisterExpoPushToken } from "../lib/push-tokens";
 import type { MemberProfile } from "../types";
 
@@ -79,6 +81,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubscribe();
     };
   }, []);
+
+  // Rede de segurança dos PIX: ao entrar e ao voltar do app do banco, confere no servidor se algum
+  // pagamento recente ficou sem crédito (o webhook pode falhar) e atualiza o perfil.
+  const uid = user?.uid ?? null;
+  const memberRole = member?.role;
+  useEffect(() => {
+    if (!uid || memberRole === "admin") return;
+    let last = 0;
+    let running = false;
+    const run = async () => {
+      if (running || Date.now() - last < 20_000) return;
+      running = true;
+      last = Date.now();
+      try {
+        const { approved } = await reconcilePayments();
+        if (approved > 0) setMember(await getMember(uid));
+      } catch {
+        /* silencioso: tenta de novo na próxima vez */
+      } finally {
+        running = false;
+      }
+    };
+    void run();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void run();
+    });
+    return () => subscription.remove();
+  }, [memberRole, uid]);
 
   const value = useMemo<AuthValue>(
     () => ({

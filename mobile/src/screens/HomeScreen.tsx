@@ -2,14 +2,15 @@ import { Feather } from "@expo/vector-icons";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, Image } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ActivationFlowModal } from "../components/ActivationFlowModal";
+import { measureTile, useTileTransition, type Measurable } from "../components/ShortcutTransition";
 import { Card, IconBadge, ScreenAtmosphere } from "../components/UI";
 import { useAuth } from "../context/AuthContext";
-import { canContributeDaily, effectiveMemberStatus, remainingCoverageDays } from "../lib/member-status";
+import { canContributeDaily, coverageRemainingLabel, effectiveMemberStatus } from "../lib/member-status";
 import { buttonShadowPrimary, colors, fonts, shadow } from "../theme";
 import type { AppTabParamList } from "../types";
 
@@ -25,14 +26,12 @@ export function HomeScreen({ navigation }: Props) {
   const total = (member?.saldoDisponivel || 0) + (member?.saldoBloqueado || 0) + (member?.saldoBonus || 0);
   const isActive = canContributeDaily(member?.status);
   const dayStatus = member ? effectiveMemberStatus(member) : "pendente";
-  const daysLeft = member ? remainingCoverageDays(member.coverageUntilDate) : 0;
+  const remaining = member ? coverageRemainingLabel(member) : "";
   const status =
     dayStatus === "ativo"
-      ? daysLeft > 1
-        ? `Ativo · ${daysLeft} dias cobertos`
-        : "Em dia hoje"
+      ? remaining ? `Ativo · ${remaining}` : "Ativo"
       : dayStatus === "inadimplente"
-        ? "Inadimplente hoje"
+        ? "Inativo · pague o PIX para reativar"
         : dayStatus === "bloqueado"
           ? "Conta bloqueada"
           : "Cadastro em análise";
@@ -116,10 +115,10 @@ export function HomeScreen({ navigation }: Props) {
 
         <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Acesso rápido</Text><Text style={styles.sectionCaption}>PRINCIPAIS AÇÕES</Text></View>
         <View style={styles.shortcuts}>
-          <Shortcut icon="plus-circle" label="Depositar" onPress={() => navigation.navigate("Pagamentos")} />
-          <Shortcut icon="send" label="Indicar" onPress={() => navigation.navigate("Benefícios")} />
-          <Shortcut icon="arrow-down-circle" label="Sacar" onPress={() => navigation.navigate("Carteira", { flow: "withdraw" })} />
-          <Shortcut icon="headphones" label="Suporte" onPress={() => navigation.navigate("Perfil")} />
+          <Shortcut color={colors.green700} icon="plus-circle" label="Depositar" onPress={() => navigation.navigate("Pagamentos")} />
+          <Shortcut color={colors.amber600} icon="send" label="Indicar" onPress={() => navigation.navigate("Benefícios")} />
+          <Shortcut color="#345A91" icon="arrow-down-circle" label="Sacar" onPress={() => navigation.navigate("Carteira", { flow: "withdraw" })} />
+          <Shortcut color={colors.brick500} icon="headphones" label="Suporte" onPress={() => navigation.navigate("Perfil")} />
         </View>
 
         <View style={styles.sectionRow}>
@@ -155,10 +154,20 @@ export function HomeScreen({ navigation }: Props) {
   );
 }
 
-function Shortcut({ icon, label, onPress }: { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void }) {
+function Shortcut({ icon, label, color, onPress }: { icon: keyof typeof Feather.glyphMap; label: string; color: string; onPress: () => void }) {
+  const { launch } = useTileTransition();
+  const tile = useRef<Measurable | null>(null);
+
+  async function open() {
+    const rect = await measureTile(tile.current);
+    // Sem medida (ex.: tela ainda montando) abre direto, sem animação.
+    if (!rect) return onPress();
+    launch({ color, icon, label, navigate: onPress, radius: 18, rect });
+  }
+
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}>
-      <View style={styles.shortcutIcon}><Feather color={colors.white} name={icon} size={21} /></View>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => void open()} style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}>
+      <View ref={(node) => { tile.current = node as unknown as Measurable | null; }} collapsable={false} style={[styles.shortcutIcon, { backgroundColor: color }]}><Feather color={colors.white} name={icon} size={21} /></View>
       <Text style={styles.shortcutText}>{label}</Text>
     </Pressable>
   );

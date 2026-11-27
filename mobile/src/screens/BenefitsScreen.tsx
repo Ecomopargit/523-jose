@@ -9,7 +9,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { IconBadge, ScreenAtmosphere, ScreenHeader } from "../components/UI";
 import { useAuth } from "../context/AuthContext";
-import { effectiveMemberStatus, remainingCoverageDays } from "../lib/member-status";
+import { coverageRemainingLabel, effectiveMemberStatus } from "../lib/member-status";
+import { CREDIT_STATUS_LABEL, fetchCredits } from "../lib/credit";
 import { getReferralDashboard, type ReferralDashboard } from "../lib/referrals";
 import { colors, fonts, shadow } from "../theme";
 import type { RootStackParamList } from "../types";
@@ -26,10 +27,10 @@ export function BenefitsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { member } = useAuth();
   const benefitsAvailable = member ? effectiveMemberStatus(member) === "ativo" : false;
-  const coverageDaysLeft = member ? remainingCoverageDays(member.coverageUntilDate) : 0;
   const [referral, setReferral] = useState<ReferralDashboard | null>(null);
   const [loadingReferral, setLoadingReferral] = useState(!member?.referralCode);
   const [referralError, setReferralError] = useState("");
+  const [creditNote, setCreditNote] = useState<{ ok: boolean; text: string } | null>(null);
   const code = referral?.code || member?.referralCode || "";
   const progress = (referral?.valid ?? member?.referralValidCount ?? 0) % 3;
   const remaining = progress === 0 && (referral?.valid ?? member?.referralValidCount ?? 0) > 0 ? 3 : 3 - progress;
@@ -49,10 +50,33 @@ export function BenefitsScreen() {
     }
   }, [member?.referralCode]);
 
+  // Status do crédito no destaque do topo. Falha em silêncio: a tela de crédito mostra o erro completo.
+  const loadCredit = useCallback(async () => {
+    try {
+      const result = await fetchCredits();
+      const open = result.items.find((item) => item.status === "solicitado" || item.status === "aprovado");
+      if (open) {
+        setCreditNote({
+          ok: false,
+          text: `Pedido de ${open.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} · ${CREDIT_STATUS_LABEL[open.status]}`,
+        });
+      } else if (result.eligibility?.eligible) {
+        setCreditNote({ ok: true, text: "Você está liberado para solicitar crédito." });
+      } else if (result.eligibility?.reasons[0]) {
+        setCreditNote({ ok: false, text: result.eligibility.reasons[0] });
+      } else {
+        setCreditNote(null);
+      }
+    } catch {
+      setCreditNote(null);
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       void loadReferral();
-    }, [loadReferral]),
+      void loadCredit();
+    }, [loadReferral, loadCredit]),
   );
 
   async function share() {
@@ -82,7 +106,52 @@ export function BenefitsScreen() {
           action={<View style={styles.headerMark}><Image alt="Símbolo ECOMOPAR" source={require("../../assets/ecomopar-mark.png")} style={styles.headerMarkImage} /></View>}
         />
 
-        <LinearGradient colors={["#0F5D45", colors.green900, "#073125"]} end={{ x: 1, y: 1 }} style={styles.referral}>
+        <LinearGradient colors={["#0F5D45", colors.green900, "#073125"]} end={{ x: 1, y: 1 }} style={styles.creditHero}>
+          <View pointerEvents="none" style={styles.referralGlow} />
+          <View style={styles.referralTop}>
+            <View style={styles.referralIcon}><Feather color={colors.white} name="dollar-sign" size={20} /></View>
+            <View style={styles.rewardPill}><Text style={styles.rewardPillText}>ATÉ R$ 500</Text></View>
+          </View>
+          <Text style={styles.referralKicker}>CRÉDITO SUBSIDIADO</Text>
+          <Text style={styles.creditTitle}>Apoio financeiro quando você mais precisar.</Text>
+          <Text style={styles.referralText}>
+            Solicite até R$ 500,00. Após 30 dias de cadastro ativo, a equipe analisa seu histórico e
+            responde pelo app.
+          </Text>
+          {creditNote ? (
+            <View style={styles.creditStatus}>
+              <Feather color={creditNote.ok ? colors.green400 : "#F3C98B"} name={creditNote.ok ? "check-circle" : "clock"} size={14} />
+              <Text numberOfLines={2} style={styles.creditStatusText}>{creditNote.text}</Text>
+            </View>
+          ) : null}
+          <Pressable
+            accessibilityHint="Abre o pedido de crédito subsidiado"
+            accessibilityRole="button"
+            onPress={() => navigation.getParent<NativeStackNavigationProp<RootStackParamList>>()?.navigate("Credit")}
+            style={({ pressed }) => [styles.creditButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.creditButtonText}>Solicitar crédito</Text>
+            <Feather color={colors.green900} name="arrow-right" size={17} />
+          </Pressable>
+        </LinearGradient>
+
+        <View style={styles.rulesCard}>
+          <Text style={styles.rulesEyebrow}>REGULAMENTO</Text>
+          <Text style={styles.rulesTitle}>Acesso aos benefícios</Text>
+          <Text style={styles.rulesText}>
+            O parceiro precisa estar ativo. A ativação é o PIX de R$ 7,00 por dia (validade de 24h).
+            Dá para antecipar: R$ 49,00 cobre 7 dias; o mesmo vale para um mês ou mais.
+          </Text>
+          {benefitsAvailable ? (
+            <Text style={styles.rulesMeta}>
+              {`Você está ativo · ${member ? coverageRemainingLabel(member) : ""}`}
+            </Text>
+          ) : (
+            <Text style={styles.rulesMetaMuted}>Ative o cadastro para liberar os benefícios.</Text>
+          )}
+        </View>
+
+        <LinearGradient colors={["#0F5D45", colors.green900, "#073125"]} end={{ x: 1, y: 1 }} style={[styles.referral, { marginTop: 18 }]}>
           <View pointerEvents="none" style={styles.referralGlow} />
           <View style={styles.referralTop}>
             <View style={styles.referralIcon}><Feather color={colors.white} name="gift" size={20} /></View>
@@ -123,24 +192,6 @@ export function BenefitsScreen() {
             <Text style={styles.progressText}>{remaining === 1 ? "Falta 1 ativação para o próximo bônus" : `Faltam ${remaining} ativações para o próximo bônus`}</Text>
           </View>
         </LinearGradient>
-
-        <View style={styles.rulesCard}>
-          <Text style={styles.rulesEyebrow}>REGULAMENTO</Text>
-          <Text style={styles.rulesTitle}>Acesso aos benefícios</Text>
-          <Text style={styles.rulesText}>
-            O parceiro precisa estar ativo. A ativação é o PIX de R$ 7,00 por dia (validade de 24h).
-            Dá para antecipar: R$ 49,00 cobre 7 dias; o mesmo vale para um mês ou mais.
-          </Text>
-          {benefitsAvailable ? (
-            <Text style={styles.rulesMeta}>
-              {coverageDaysLeft > 1
-                ? `Você está coberto por mais ${coverageDaysLeft} dias.`
-                : "Você está ativo hoje."}
-            </Text>
-          ) : (
-            <Text style={styles.rulesMetaMuted}>Ative o cadastro para liberar os benefícios.</Text>
-          )}
-        </View>
 
         <View style={styles.sectionHeading}>
           <View><Text style={styles.section}>Sua rede de proteção</Text><Text style={styles.sectionHint}>Disponível somente com cadastro ativo</Text></View>
@@ -228,6 +279,12 @@ const styles = StyleSheet.create({
   rulesText: { color: colors.inkSoft, fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, marginTop: 7 },
   rulesMeta: { color: colors.green700, fontFamily: fonts.semibold, fontSize: 10.5, marginTop: 10 },
   rulesMetaMuted: { color: colors.amber600, fontFamily: fonts.semibold, fontSize: 10.5, marginTop: 10 },
+  creditHero: { borderRadius: 25, overflow: "hidden", padding: 21, ...shadow },
+  creditTitle: { color: colors.white, fontFamily: fonts.extraBold, fontSize: 23, letterSpacing: -0.65, lineHeight: 29, marginTop: 6, maxWidth: 320 },
+  creditStatus: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.09)", borderRadius: 12, flexDirection: "row", gap: 8, marginTop: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  creditStatusText: { color: "rgba(255,255,255,0.86)", flex: 1, fontFamily: fonts.medium, fontSize: 9.5, lineHeight: 13 },
+  creditButton: { alignItems: "center", backgroundColor: "#DDF2E9", borderRadius: 14, flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 16, minHeight: 50 },
+  creditButtonText: { color: colors.green900, fontFamily: fonts.extraBold, fontSize: 11.5 },
   sectionHeading: { alignItems: "flex-end", flexDirection: "row", justifyContent: "space-between", marginBottom: 13, marginTop: 25 },
   section: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
   sectionHint: { color: colors.inkFaint, fontFamily: fonts.regular, fontSize: 9.5, marginTop: 3 },

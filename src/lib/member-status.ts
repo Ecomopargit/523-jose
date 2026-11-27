@@ -2,11 +2,15 @@ import { ACTIVATION_AMOUNT } from "@/lib/activation-constants";
 
 export type MemberStatus = "pendente" | "ativo" | "inadimplente" | "bloqueado";
 
+export const COVERAGE_DAY_MS = 24 * 60 * 60 * 1000;
+
 type StatusInput = {
   status?: string | null;
   lastDepositAt?: string | null;
   activatedAt?: string | null;
-  /** Último dia civil (YYYY-MM-DD, Brasília) com cobertura de ativação. */
+  /** Momento exato (ISO) em que a ativação expira. Cada R$ 7 pago soma 24h. */
+  activeUntil?: string | null;
+  /** Legado: último dia civil (YYYY-MM-DD, Brasília) coberto. */
   coverageUntilDate?: string | null;
 };
 
@@ -22,15 +26,7 @@ export function brasiliaDateKey(value: Date | string | null | undefined = new Da
   }).format(date);
 }
 
-export function addBrasiliaDays(dateKey: string, days: number) {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  if (!year || !month || !day) return dateKey;
-  const utc = new Date(Date.UTC(year, month - 1, day));
-  utc.setUTCDate(utc.getUTCDate() + days);
-  return utc.toISOString().slice(0, 10);
-}
-
-/** Quantos dias de ativação o valor do PIX cobre (R$ 7 = 1 dia). */
+/** Quantos dias de ativação o valor do PIX cobre (R$ 7 = 24h). */
 export function coverageDaysFromAmount(amount: number) {
   const cents = Math.round(Number(amount) * 100);
   const dayCents = Math.round(ACTIVATION_AMOUNT * 100);
@@ -38,54 +34,92 @@ export function coverageDaysFromAmount(amount: number) {
   return Math.max(1, Math.floor(cents / dayCents));
 }
 
-/**
- * Estende a cobertura a partir do dia atual ou do dia seguinte ao fim atual.
- * Ex.: coberto até 30/10 + 7 dias → até 06/11; expirado + 7 dias a partir de hoje.
- */
-export function extendCoverageUntilDate(
-  currentUntilDate: string | null | undefined,
-  days: number,
-  today = brasiliaDateKey(),
-) {
-  const safeDays = Math.max(1, Math.floor(days));
-  const start =
-    currentUntilDate && currentUntilDate >= today
-      ? addBrasiliaDays(currentUntilDate, 1)
-      : today;
-  return addBrasiliaDays(start, safeDays - 1);
+function parseDate(value?: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export function remainingCoverageDays(coverageUntilDate?: string | null, today = brasiliaDateKey()) {
-  if (!coverageUntilDate || coverageUntilDate < today) return 0;
-  const [y1, m1, d1] = today.split("-").map(Number);
-  const [y2, m2, d2] = coverageUntilDate.split("-").map(Number);
-  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return 0;
-  const a = Date.UTC(y1, m1 - 1, d1);
-  const b = Date.UTC(y2, m2 - 1, d2);
-  return Math.max(0, Math.round((b - a) / 86400000) + 1);
+/**
+ * Momento em que a ativação do associado expira.
+ * - `activeUntil` (novo, janela de 24h corridas)
+ * - `coverageUntilDate` (legado): vale até o fim desse dia em Brasília
+ * - sem nenhum dos dois: 24h após o último depósito / ativação
+ */
+export function coverageEndsAt(
+  input: Pick<StatusInput, "activeUntil" | "coverageUntilDate" | "lastDepositAt" | "activatedAt">,
+) {
+  const activeUntil = parseDate(input.activeUntil);
+  if (activeUntil) return activeUntil;
+
+  if (input.coverageUntilDate) {
+    const endOfDay = parseDate(`${input.coverageUntilDate}T23:59:59.999-03:00`);
+    if (endOfDay) return endOfDay;
+  }
+
+  const reference = parseDate(input.lastDepositAt) ?? parseDate(input.activatedAt);
+  return reference ? new Date(reference.getTime() + COVERAGE_DAY_MS) : null;
+}
+
+/**
+ * Novo vencimento após um pagamento aprovado.
+ * Soma `days` × 24h ao que ainda restar; se já venceu, conta a partir de agora.
+ * Ex.: restam 5h + R$ 7 → 29h. Venceu ontem + R$ 49 → 7 dias a partir de agora.
+ */
+export function extendActiveUntil(currentEndsAt: Date | null, days: number, now = new Date()) {
+  const safeDays = Math.max(1, Math.floor(days));
+  const base = currentEndsAt && currentEndsAt.getTime() > now.getTime() ? currentEndsAt : now;
+  return new Date(base.getTime() + safeDays * COVERAGE_DAY_MS).toISOString();
+}
+
+export function hasActiveCoverage(
+  input: Pick<StatusInput, "activeUntil" | "coverageUntilDate" | "lastDepositAt" | "activatedAt">,
+  now = new Date(),
+) {
+  const endsAt = coverageEndsAt(input);
+  return Boolean(endsAt && endsAt.getTime() > now.getTime());
+}
+
+/** Dias (arredondados para cima) que ainda restam de cobertura. */
+export function remainingCoverageDays(
+  input: Pick<StatusInput, "activeUntil" | "coverageUntilDate" | "lastDepositAt" | "activatedAt">,
+  now = new Date(),
+) {
+  const endsAt = coverageEndsAt(input);
+  if (!endsAt || endsAt.getTime() <= now.getTime()) return 0;
+  return Math.ceil((endsAt.getTime() - now.getTime()) / COVERAGE_DAY_MS);
+}
+
+/** Texto curto do tempo restante, ex.: "5h restantes" ou "3 dias restantes". */
+export function coverageRemainingLabel(
+  input: Pick<StatusInput, "activeUntil" | "coverageUntilDate" | "lastDepositAt" | "activatedAt">,
+  now = new Date(),
+) {
+  const endsAt = coverageEndsAt(input);
+  if (!endsAt || endsAt.getTime() <= now.getTime()) return "";
+  const ms = endsAt.getTime() - now.getTime();
+  if (ms >= COVERAGE_DAY_MS) {
+    const days = Math.ceil(ms / COVERAGE_DAY_MS);
+    return days === 1 ? "1 dia restante" : `${days} dias restantes`;
+  }
+  const hours = Math.max(1, Math.ceil(ms / (60 * 60 * 1000)));
+  return `${hours}h restantes`;
 }
 
 export function isActivatedMemberStatus(status?: string | null) {
   return status === "ativo" || status === "inadimplente";
 }
 
-/** Cadastro já ativado e liberado para contribuir (mesmo se atrasado no dia). */
+/** Cadastro já ativado e liberado para contribuir (mesmo se estiver vencido). */
 export function canContributeDaily(status?: string | null) {
   return isActivatedMemberStatus(status);
-}
-
-export function hasActiveCoverage(input: Pick<StatusInput, "coverageUntilDate" | "lastDepositAt" | "activatedAt">) {
-  const today = brasiliaDateKey();
-  if (input.coverageUntilDate) return input.coverageUntilDate >= today;
-  const reference = input.lastDepositAt || input.activatedAt;
-  if (!reference) return false;
-  return brasiliaDateKey(reference) === today;
 }
 
 /**
  * Status operacional do associado:
  * - pendente / bloqueado: permanece
- * - após ativação: ativo enquanto houver cobertura (dia atual ou dias antecipados); senão inadimplente
+ * - após ativação: ativo enquanto a janela de 24h (ou dias antecipados) não vencer;
+ *   vencida sem novo pagamento → inadimplente; pagou de novo → volta a ativo
  */
 export function effectiveMemberStatus(input: StatusInput): MemberStatus {
   const stored = (input.status as MemberStatus) || "pendente";

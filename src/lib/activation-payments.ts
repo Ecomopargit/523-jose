@@ -20,7 +20,8 @@ import {
 import { buildActivationReceiptPdf, sendActivationReceiptEmail } from "@/lib/receipt";
 import {
   coverageDaysFromAmount,
-  extendCoverageUntilDate,
+  coverageEndsAt,
+  extendActiveUntil,
 } from "@/lib/member-status";
 import {
   activateReferralForMember,
@@ -197,9 +198,16 @@ export async function applyApprovedActivation(payment: ActivationPayment) {
       ? withdrawalLockUntil(stamp)
       : null;
     const days = coverageDaysFromAmount(payment.amount);
-    const coverageUntilDate = extendCoverageUntilDate(
-      typeof member.coverageUntilDate === "string" ? member.coverageUntilDate : null,
+    const activeUntil = extendActiveUntil(
+      coverageEndsAt({
+        activeUntil: typeof member.activeUntil === "string" ? member.activeUntil : null,
+        coverageUntilDate:
+          typeof member.coverageUntilDate === "string" ? member.coverageUntilDate : null,
+        lastDepositAt: typeof member.lastDepositAt === "string" ? member.lastDepositAt : null,
+        activatedAt: typeof member.activatedAt === "string" ? member.activatedAt : null,
+      }),
       days,
+      new Date(stamp),
     );
     tx.update(paymentRef, {
       status: "approved",
@@ -218,7 +226,7 @@ export async function applyApprovedActivation(payment: ActivationPayment) {
         updatedAt: FieldValue.serverTimestamp(),
         activatedAt: stamp,
         lastDepositAt: stamp,
-        coverageUntilDate,
+        activeUntil,
         withdrawalLockedUntil: lockedUntil,
         activationPaymentId: payment.id,
         activationMpPaymentId: payment.mpPaymentId,
@@ -229,18 +237,33 @@ export async function applyApprovedActivation(payment: ActivationPayment) {
     );
   });
 
-  await activateReferralForMember(payment.memberId);
+  // Depois que o crédito foi gravado, nada abaixo pode fazer a aprovação "falhar" para o cliente.
+  try {
+    await activateReferralForMember(payment.memberId);
+  } catch (error) {
+    console.error("activateReferralForMember", payment.memberId, error);
+  }
 
   const refreshed = await getActivationPayment(payment.id);
   if (!refreshed) throw new Error("Falha ao recarregar pagamento aprovado.");
   if (alreadyApproved && refreshed.emailSentAt) return refreshed;
 
-  return deliverReceiptOnce(refreshed);
+  return deliverReceiptSafely(refreshed);
+}
+
+/** Comprovante é um extra: erro de PDF/e-mail não pode derrubar a confirmação do pagamento. */
+async function deliverReceiptSafely(payment: ActivationPayment) {
+  try {
+    return await deliverReceiptOnce(payment);
+  } catch (error) {
+    console.error("deliverReceiptOnce", payment.id, error);
+    return payment;
+  }
 }
 
 export async function syncActivationPaymentStatus(payment: ActivationPayment) {
   if (payment.status === "approved") {
-    return deliverReceiptOnce(payment);
+    return deliverReceiptSafely(payment);
   }
 
   let mp;

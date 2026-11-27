@@ -61,6 +61,7 @@ export async function getAdminStats(): Promise<AdminStats> {
         referralBonusPaidGroups: Number(data.referralBonusPaidGroups ?? 0),
         activatedAt: data.activatedAt?.toDate?.()?.toISOString() ?? (typeof data.activatedAt === "string" ? data.activatedAt : null),
         lastDepositAt: data.lastDepositAt?.toDate?.()?.toISOString() ?? (typeof data.lastDepositAt === "string" ? data.lastDepositAt : null),
+        activeUntil: data.activeUntil?.toDate?.()?.toISOString() ?? (typeof data.activeUntil === "string" ? data.activeUntil : null),
         coverageUntilDate: typeof data.coverageUntilDate === "string" && data.coverageUntilDate ? data.coverageUntilDate : null,
         withdrawalLockedUntil: data.withdrawalLockedUntil?.toDate?.()?.toISOString() ?? (typeof data.withdrawalLockedUntil === "string" ? data.withdrawalLockedUntil : null),
         status: data.status || "pendente",

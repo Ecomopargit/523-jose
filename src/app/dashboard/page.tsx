@@ -12,6 +12,7 @@ import {
   Banknote,
   ChevronRight,
   CircleDollarSign,
+  HandCoins,
   Layers,
   MessageCircle,
   PiggyBank,
@@ -136,6 +137,12 @@ export default function DashboardPage() {
               <Banknote className="w-[15px] h-[15px] text-white" strokeWidth={2} />
             </div>
             Solicitar saque
+          </Link>
+          <Link href="/dashboard/credito" className="shortcut-btn">
+            <div className="icon-mini">
+              <HandCoins className="w-[15px] h-[15px] text-white" strokeWidth={2} />
+            </div>
+            Solicitar crédito
           </Link>
           <Link href="/dashboard/pagamentos" className="shortcut-btn">
             <div className="icon-mini">

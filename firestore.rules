@@ -55,7 +55,10 @@ service cloud.firestore {
             'referralValidCount',
             'referralBonusPaidGroups',
             'withdrawalLockedUntil',
-            'activatedAt'
+            'activatedAt',
+            'lastDepositAt',
+            'activeUntil',
+            'coverageUntilDate'
           ])
         );
 
@@ -92,6 +95,19 @@ service cloud.firestore {
       allow create: if false;
       allow update: if isAdmin() || isAdminEmail();
       allow delete: if false;
+    }
+
+    // Documentos pessoais (CNH, RG...): só o dono e o admin leem; escrita só pela API.
+    match /memberDocuments/{documentId} {
+      allow read: if isAdmin() || isAdminEmail()
+        || (signedIn() && resource.data.memberId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /creditRequests/{requestId} {
+      allow read: if isAdmin() || isAdminEmail()
+        || (signedIn() && resource.data.memberId == request.auth.uid);
+      allow create, update, delete: if false;
     }
 
     match /activationPayments/{paymentId} {

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { User } from "firebase/auth";
+import { reconcileMyPayments } from "@/lib/payments-reconcile-client";
 import {
   fetchMemberByUid,
   logoutMember,
@@ -65,6 +66,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     await loadProfile(user);
   }, [loadProfile, user]);
+
+  // Rede de segurança dos PIX: ao entrar e ao voltar para a aba (ex.: depois de pagar no app do banco),
+  // confere no servidor se algum pagamento recente ficou sem crédito.
+  const memberId = member?.role === "admin" ? null : (member?.id ?? null);
+  useEffect(() => {
+    if (!user || !memberId) return;
+    let last = 0;
+    let running = false;
+    const run = async () => {
+      if (running || Date.now() - last < 20_000) return;
+      running = true;
+      last = Date.now();
+      try {
+        const { approved } = await reconcileMyPayments();
+        if (approved > 0) await loadProfile(user);
+      } finally {
+        running = false;
+      }
+    };
+    void run();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void run();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [user, memberId, loadProfile]);
 
   const logout = useCallback(async () => {
     await logoutMember();

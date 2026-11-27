@@ -131,6 +131,8 @@ export function AdminDashboardScreen({ navigation }: Props) {
             <View style={styles.actions}>
               <AdminAction icon="users" label="Associados" onPress={() => navigation.navigate("AdminOperations", { section: "associados" })} />
               <AdminAction icon="trending-down" label="Saques" onPress={() => navigation.navigate("AdminOperations", { section: "saques" })} />
+              <AdminAction icon="dollar-sign" label="Crédito" onPress={() => navigation.navigate("AdminCredit")} />
+              <AdminAction icon="list" label="Extrato" onPress={() => navigation.navigate("Movements", { all: true })} />
               <AdminAction icon="message-circle" label="Atendimento" onPress={() => navigation.navigate("AdminOperations", { section: "atendimento" })} />
             </View>
           </>

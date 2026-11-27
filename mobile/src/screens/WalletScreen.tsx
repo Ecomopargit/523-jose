@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -11,7 +11,7 @@ import { TransactionFlowModal, type TransactionFlow } from "../components/Transa
 import { useAuth } from "../context/AuthContext";
 import { buttonShadowPrimary, colors, fonts, shadow } from "../theme";
 import type { AppTabParamList } from "../types";
-import { listMyActivationPayments, type PublicActivationPayment } from "../lib/activation";
+import { fetchMovements, type MovementsResponse } from "../lib/movements";
 
 const money = (value = 0) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -20,7 +20,7 @@ type Props = BottomTabScreenProps<AppTabParamList, "Carteira">;
 export function WalletScreen({ navigation, route }: Props) {
   const { member, refresh } = useAuth();
   const [flow, setFlow] = useState<TransactionFlow | null>(null);
-  const [pixPayments, setPixPayments] = useState<PublicActivationPayment[]>([]);
+  const [movements, setMovements] = useState<MovementsResponse | null>(null);
   const total = (member?.saldoDisponivel || 0) + (member?.saldoBloqueado || 0) + (member?.saldoBonus || 0);
   const lockedUntil = member?.withdrawalLockedUntil
     ? new Date(member.withdrawalLockedUntil)
@@ -28,7 +28,12 @@ export function WalletScreen({ navigation, route }: Props) {
   const withdrawalLocked = Boolean(
     member?.aderiuIndicacao && lockedUntil && lockedUntil.getTime() > Date.now(),
   );
-  const withdrawable = (member?.saldoDisponivel || 0) + (member?.saldoBonus || 0);
+  const pendingWithdrawals = movements?.summary.emAnalise ?? 0;
+  // Pedidos em análise já reservam saldo: só dá para sacar o que sobra.
+  const withdrawable = Math.max(
+    0,
+    Math.round(((member?.saldoDisponivel || 0) + (member?.saldoBonus || 0) - pendingWithdrawals) * 100) / 100,
+  );
 
   function openWithdrawal() {
     if (withdrawalLocked && lockedUntil) {
@@ -49,8 +54,17 @@ export function WalletScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     if (!member?.id) return;
-    void listMyActivationPayments().then(setPixPayments).catch(() => setPixPayments([]));
-  }, [member?.id, member?.depositosCount]);
+    void fetchMovements().then(setMovements).catch(() => setMovements(null));
+  }, [member?.id, member?.depositosCount, member?.saldoDisponivel, member?.saldoBonus]);
+
+  const handleCompleted = useCallback(async () => {
+    await refresh();
+    await fetchMovements().then(setMovements).catch(() => undefined);
+  }, [refresh]);
+
+  function openStatement() {
+    navigation.getParent()?.navigate("Movements" as never);
+  }
 
   return (
     <SafeAreaView edges={["top"]} style={styles.safe}>
@@ -86,17 +100,17 @@ export function WalletScreen({ navigation, route }: Props) {
           </View>
         </View>
 
-        <View style={styles.sectionHeading}><View><Text style={styles.section}>Movimentações recentes</Text><Text style={styles.sectionHint}>Seu histórico financeiro</Text></View><Pressable accessibilityRole="button" hitSlop={10} onPress={() => Alert.alert("Extrato completo", "O histórico completo estará disponível assim que suas primeiras movimentações forem processadas.")}><Text style={styles.seeAll}>Ver extrato</Text></Pressable></View>
+        <View style={styles.sectionHeading}><View><Text style={styles.section}>Movimentações recentes</Text><Text style={styles.sectionHint}>Seu histórico financeiro</Text></View><Pressable accessibilityRole="button" hitSlop={10} onPress={openStatement}><Text style={styles.seeAll}>Ver extrato</Text></Pressable></View>
         <View style={styles.transactionsCard}>
-          {pixPayments.length ? (
-            pixPayments.slice(0, 4).map((payment, index) => (
-              <View key={payment.id}>
+          {movements?.items.length ? (
+            movements.items.slice(0, 5).map((item, index) => (
+              <View key={item.id}>
                 {index > 0 ? <View style={styles.rule} /> : null}
                 <Transaction
-                  date={payment.status === "approved" ? "PIX confirmado" : "Aguardando confirmação"}
-                  icon={payment.status === "approved" ? "check-circle" : "clock"}
-                  title={`Reserva ${money(payment.reserveAmount)} · taxa ${money(payment.feeAmount)}`}
-                  value={money(payment.amount)}
+                  date={`${item.statusLabel} · ${new Date(item.date).toLocaleDateString("pt-BR")}`}
+                  icon={item.status === "recusado" ? "x-circle" : item.status === "pendente" ? "clock" : item.kind === "saque" ? "arrow-up-right" : item.kind === "bonus" ? "gift" : "check-circle"}
+                  title={item.title}
+                  value={`${item.direction === "saida" ? "−" : "+"} ${money(item.amount)}`}
                 />
               </View>
             ))
@@ -118,7 +132,7 @@ export function WalletScreen({ navigation, route }: Props) {
         flow={flow}
         onClose={() => setFlow(null)}
         pixKey={member?.chavePix || ""}
-        onCompleted={refresh}
+        onCompleted={handleCompleted}
       />
     </SafeAreaView>
   );

@@ -27,6 +27,8 @@ import {
 import { INTAKE_PHASES, OPTIONAL_PHASES, PHASE_COPY, VEHICLE_TYPES, type IntakePhase } from "../features/intake/types";
 import { clearRegisterDraft, loadRegisterDraft, saveRegisterDraft } from "../features/intake/draft";
 import { Button, Field } from "../components/UI";
+import { DocumentSlots } from "../components/DocumentSlots";
+import { DOCUMENT_LABEL, pickDocumentImage, uploadDocument, type DocumentType } from "../lib/documents";
 import { register } from "../lib/members";
 import { colors, fonts, shadow } from "../theme";
 import type { RootStackParamList } from "../types";
@@ -60,6 +62,9 @@ export function RegisterScreen({ navigation }: Props) {
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
+  // Fotos dos documentos ficam só na memória (são pesadas demais para o rascunho).
+  const [docs, setDocs] = useState<Partial<Record<DocumentType, string>>>({});
+  const [docBusy, setDocBusy] = useState<DocumentType | null>(null);
   const set = (key: keyof typeof initial) => (value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -116,6 +121,26 @@ export function RegisterScreen({ navigation }: Props) {
     if (!form.password) gaps.push("senha");
     return gaps;
   }, [form.cpf, form.email, form.nome, form.password, form.telefone]);
+
+  async function pickDocument(type: DocumentType, source: "camera" | "library") {
+    setDocBusy(type);
+    try {
+      const dataUrl = await pickDocumentImage(source);
+      if (dataUrl) setDocs((current) => ({ ...current, [type]: dataUrl }));
+    } catch (error) {
+      Alert.alert("Documento", error instanceof Error ? error.message : "Não foi possível anexar o documento.");
+    } finally {
+      setDocBusy(null);
+    }
+  }
+
+  function removeDocument(type: DocumentType) {
+    setDocs((current) => {
+      const next = { ...current };
+      delete next[type];
+      return next;
+    });
+  }
 
   function goTo(next: IntakePhase) {
     setPhase(next);
@@ -200,10 +225,28 @@ export function RegisterScreen({ navigation }: Props) {
       chavePix: form.chavePix,
       codigoIndicacao: form.codigoIndicacao,
     });
-    setLoading(false);
     if (!result.ok) {
+      setLoading(false);
       Alert.alert("Não foi possível cadastrar", result.error);
       return;
+    }
+
+    // Conta criada: envia os documentos anexados. Falha aqui não desfaz o cadastro.
+    const failedDocs: string[] = [];
+    for (const [type, dataUrl] of Object.entries(docs) as [DocumentType, string][]) {
+      try {
+        await uploadDocument(type, dataUrl);
+      } catch {
+        failedDocs.push(DOCUMENT_LABEL[type]);
+      }
+    }
+    setLoading(false);
+
+    if (failedDocs.length) {
+      Alert.alert(
+        "Conta criada",
+        `Não conseguimos enviar: ${failedDocs.join(", ")}. Você pode anexar de novo na tela de Crédito.`,
+      );
     }
     if ("warning" in result) {
       Alert.alert("Conta criada", `${result.warning} Você poderá tentar novamente na área de Benefícios.`);
@@ -337,6 +380,18 @@ export function RegisterScreen({ navigation }: Props) {
             <View style={styles.form}>
               <Field icon="zap" label="Chave PIX" onChangeText={set("chavePix")} placeholder="CPF, e-mail, telefone ou aleatória" value={form.chavePix} />
               <Field autoCapitalize="characters" icon="gift" label="Código de indicação (opcional)" onChangeText={(value) => set("codigoIndicacao")(value.toUpperCase())} value={form.codigoIndicacao} />
+            </View>
+          ) : null}
+
+          {phase === "documents" ? (
+            <View style={styles.form}>
+              <DocumentSlots
+                busyType={docBusy}
+                disabled={docBusy !== null}
+                onPick={(type, source) => void pickDocument(type, source)}
+                onRemove={removeDocument}
+                slots={Object.fromEntries(Object.entries(docs).map(([type, previewUrl]) => [type, { previewUrl }]))}
+              />
             </View>
           ) : null}
 

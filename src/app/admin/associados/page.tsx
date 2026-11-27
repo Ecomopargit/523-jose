@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { useAdminSession } from "@/hooks/useAdminSession";
@@ -36,6 +37,7 @@ import {
   Share2,
   CheckCircle2,
   MessageCircle,
+  ReceiptText,
 } from "lucide-react";
 import {
   getMemberReferralDossier,
@@ -401,6 +403,13 @@ function MemberDrawer({
               <strong className="text-amber-700">{brl(member.saldoBonus)}</strong>
             </div>
           </div>
+
+          <Link
+            href={`/admin/movimentacoes?membro=${member.id}`}
+            className="mb-4 flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-green-800 transition hover:bg-green-50"
+          >
+            <ReceiptText className="h-4 w-4" /> Ver movimentações do associado
+          </Link>
 
           <section className="admin-member-block">
             <div className="admin-member-block-title">

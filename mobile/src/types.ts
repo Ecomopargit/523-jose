@@ -28,7 +28,9 @@ export type MemberProfile = {
   referralBonusPaidGroups: number;
   activatedAt: string | null;
   lastDepositAt: string | null;
-  /** Último dia (YYYY-MM-DD Brasília) com acesso aos benefícios. */
+  /** Momento (ISO) em que a ativação vence; cada R$ 7 pago soma 24h. */
+  activeUntil: string | null;
+  /** Legado: último dia (YYYY-MM-DD Brasília) com acesso aos benefícios. */
   coverageUntilDate: string | null;
   withdrawalLockedUntil: string | null;
   createdAt: string;
@@ -59,6 +61,9 @@ export type RootStackParamList = {
   NotificationSettings: undefined;
   PrivacyPolicy: { origin?: "register" } | undefined;
   HelpCenter: undefined;
+  Movements: { memberId?: string; memberName?: string; all?: boolean } | undefined;
+  Credit: undefined;
+  AdminCredit: undefined;
   BenefitDetail: {
     benefitId: "financial" | "health" | "legal" | "vehicle" | "recovery";
   };

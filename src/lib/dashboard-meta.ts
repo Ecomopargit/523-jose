@@ -21,8 +21,12 @@ export const dashboardMeta: Record<
     subtitle: "Transferir via PIX",
   },
   "/dashboard/extrato": {
-    title: "Histórico saque",
-    subtitle: "Extrato de depósitos e bônus",
+    title: "Extrato",
+    subtitle: "Depósitos, saques e bônus",
+  },
+  "/dashboard/credito": {
+    title: "Crédito subsidiado",
+    subtitle: "Solicite até R$ 500,00",
   },
   "/dashboard/beneficios": {
     title: "Clube de benefícios",

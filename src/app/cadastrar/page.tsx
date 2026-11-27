@@ -33,8 +33,14 @@ import {
   formatPlaca,
   isValidCpf,
 } from "@/lib/input-format";
+import DocumentSlots from "@/components/DocumentSlots";
+import { fileToDocumentDataUrl } from "@/lib/document-image";
+import { uploadDocument } from "@/lib/documents-client";
+import { DOCUMENT_LABEL, type DocumentType } from "@/lib/documents-types";
 import { registerMember } from "@/lib/member-store";
 import { ensureReferralProfile } from "@/lib/referral-client";
+
+const DOCS_RETURN_KEY = "ecomopar:cadastro-docs";
 
 const ESTADOS = [
   "SP", "RJ", "MG", "RS", "PR", "SC", "BA", "PE", "CE", "DF", "GO", "ES",
@@ -115,6 +121,10 @@ export default function CadastrarPage() {
   const [done, setDone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
+  // Documentos escolhidos (data URLs já comprimidas). Ficam só na memória: são enviados após criar a conta.
+  const [docs, setDocs] = useState<Partial<Record<DocumentType, string>>>({});
+  const [docsError, setDocsError] = useState("");
+  const [docsWarning, setDocsWarning] = useState("");
   const codigoIndicacao = (form.codigoIndicacao || referralFromUrl).trim().toUpperCase();
   const aderiuIndicacao = form.aderiuIndicacao || Boolean(referralFromUrl);
 
@@ -135,6 +145,13 @@ export default function CadastrarPage() {
 
   useEffect(() => {
     restoreDraft();
+    try {
+      const saved = window.sessionStorage.getItem(DOCS_RETURN_KEY);
+      window.sessionStorage.removeItem(DOCS_RETURN_KEY);
+      if (saved) setDocs(JSON.parse(saved) as Partial<Record<DocumentType, string>>);
+    } catch {
+      /* sem documentos para restaurar */
+    }
     setDraftReady(true);
   }, []);
 
@@ -156,8 +173,32 @@ export default function CadastrarPage() {
     setError("");
   };
 
+  async function pickDocument(type: DocumentType, file: File) {
+    setDocsError("");
+    try {
+      const dataUrl = await fileToDocumentDataUrl(file);
+      setDocs((prev) => ({ ...prev, [type]: dataUrl }));
+    } catch (err) {
+      setDocsError(err instanceof Error ? err.message : "Não foi possível usar essa imagem.");
+    }
+  }
+
+  function removeDocument(type: DocumentType) {
+    setDocs((prev) => {
+      const next = { ...prev };
+      delete next[type];
+      return next;
+    });
+  }
+
   function openTerms() {
     saveCadastroDraft({ form, step });
+    try {
+      // A página dos termos desmonta o cadastro: guarda os documentos só para esta ida e volta.
+      window.sessionStorage.setItem(DOCS_RETURN_KEY, JSON.stringify(docs));
+    } catch {
+      /* quota cheia: o associado anexa de novo */
+    }
     markCadastroReturn("/cadastrar");
     router.push("/politica-de-privacidade?return=/cadastrar");
   }
@@ -243,6 +284,18 @@ export default function CadastrarPage() {
         return;
       }
 
+      // Documentos são opcionais: se algum falhar, a conta já está criada e o envio pode ser refeito depois.
+      const failed: string[] = [];
+      for (const [type, dataUrl] of Object.entries(docs) as [DocumentType, string][]) {
+        const uploaded = await uploadDocument(type, dataUrl);
+        if (!uploaded.ok) failed.push(DOCUMENT_LABEL[type]);
+      }
+      if (failed.length) {
+        setDocsWarning(
+          `Não foi possível enviar: ${failed.join(", ")}. Você pode anexar depois, na área de Crédito.`,
+        );
+      }
+
       try {
         await ensureReferralProfile({
           referralCode: codigoIndicacao,
@@ -285,6 +338,11 @@ export default function CadastrarPage() {
               Cadastro de <strong className="text-ink">{form.email.trim().toLowerCase()}</strong> pronto.
               Entre com este e-mail e a senha que você definiu.
             </p>
+            {docsWarning ? (
+              <p className="mb-6 rounded-[14px] border border-amber-100 bg-amber-50 px-3.5 py-3 text-left text-[13px] text-ink-soft">
+                {docsWarning}
+              </p>
+            ) : null}
             <button
               type="button"
               className="btn-primary btn-lg w-full"
@@ -566,6 +624,23 @@ export default function CadastrarPage() {
                     value={form.chavePix}
                     onChange={(e) => set("chavePix", e.target.value)}
                   />
+                </div>
+
+                <div>
+                  <FieldLabel>Documentos (opcional)</FieldLabel>
+                  <p className="mb-3 text-[12.5px] text-ink-soft leading-relaxed">
+                    Anexe CNH ou RG para agilizar a análise e liberar o crédito subsidiado. Seus
+                    documentos ficam protegidos: só a equipe ECOMOPAR vê.
+                  </p>
+                  <DocumentSlots
+                    slots={Object.fromEntries(
+                      Object.entries(docs).map(([type, previewUrl]) => [type, { previewUrl }]),
+                    )}
+                    disabled={submitting}
+                    onPick={(type, file) => void pickDocument(type, file)}
+                    onRemove={removeDocument}
+                  />
+                  {docsError ? <p className="mt-2 text-xs text-brick-600">{docsError}</p> : null}
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">

@@ -48,7 +48,7 @@ const beneficios = [
 export default function BeneficiosDashboardPage() {
   const { member } = useMemberSession();
   const isActive = member ? effectiveMemberStatus(member) === "ativo" : false;
-  const daysLeft = member ? remainingCoverageDays(member.coverageUntilDate) : 0;
+  const daysLeft = member ? remainingCoverageDays(member) : 0;
   return (
     <DashboardShell showBack backHref="/dashboard">
       <div className="plan-banner">

@@ -1,10 +1,10 @@
 import type { ComponentProps } from "react";
 import { Feather } from "@expo/vector-icons";
 
-export type IntakePhase = "intro" | "you" | "home" | "vehicle" | "pix" | "account";
+export type IntakePhase = "intro" | "you" | "home" | "vehicle" | "pix" | "documents" | "account";
 
-export const INTAKE_PHASES: IntakePhase[] = ["intro", "you", "home", "vehicle", "pix", "account"];
-export const OPTIONAL_PHASES: IntakePhase[] = ["you", "home", "vehicle", "pix"];
+export const INTAKE_PHASES: IntakePhase[] = ["intro", "you", "home", "vehicle", "pix", "documents", "account"];
+export const OPTIONAL_PHASES: IntakePhase[] = ["you", "home", "vehicle", "pix", "documents"];
 
 export const VEHICLE_TYPES = [
   { value: "carro", label: "Carro" },
@@ -46,6 +46,12 @@ export const PHASE_COPY: Record<
     title: "Para onde volta o valor.",
     subtitle: "Chave PIX da sua reserva. Código de indicação é opcional.",
     icon: "zap",
+  },
+  documents: {
+    eyebrow: "Documentos",
+    title: "Anexe seus documentos.",
+    subtitle: "CNH ou RG. Só a equipe ECOMOPAR vê, para analisar pedidos como o de crédito. Dá para enviar depois.",
+    icon: "file-text",
   },
   account: {
     eyebrow: "Sua conta",

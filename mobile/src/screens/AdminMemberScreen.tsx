@@ -276,6 +276,10 @@ export function AdminMemberScreen({ navigation, route }: Props) {
           <View style={styles.card}><Text style={styles.empty}>Carregando indicações…</Text></View>
         )}
 
+        <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Movements", { memberId: member.id, memberName: member.nome })} style={{ alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 18, padding: 13 }}>
+          <Feather color={colors.green700} name="list" size={16} />
+          <Text style={{ color: colors.green800, fontFamily: fonts.bold, fontSize: 11 }}>Ver extrato completo do associado</Text>
+        </Pressable>
         <Text style={styles.sectionTitle}>Histórico de saques</Text>
         <View style={styles.card}>{history.length ? history.map((item, index) => <View key={item.id} style={[styles.history, index < history.length - 1 && styles.withRule]}><View style={styles.historyIcon}><Feather color={colors.green700} name="arrow-up-right" size={15} /></View><View style={styles.historyCopy}><Text style={styles.historyValue}>{money(item.value)}</Text><Text style={styles.historyDate}>{item.date?.toLocaleString("pt-BR") ?? "Agora"}</Text></View><Text style={styles.historyStatus}>{item.status}</Text></View>) : <Text style={styles.empty}>Nenhuma movimentação registrada.</Text>}</View>
 

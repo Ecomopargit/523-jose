@@ -5,7 +5,8 @@ import { adminDb } from "@/lib/firebase-admin";
 import { splitDepositAmount } from "@/lib/deposit-payments";
 import {
   coverageDaysFromAmount,
-  extendCoverageUntilDate,
+  coverageEndsAt,
+  extendActiveUntil,
 } from "@/lib/member-status";
 import { getMercadoPagoAccessToken, mapMpStatus } from "@/lib/mercadopago";
 
@@ -238,9 +239,16 @@ async function creditRecurringCharge(input: {
     const userData = userSnap.data() || {};
     const blocked = userData.status === "bloqueado";
     const days = coverageDaysFromAmount(amount);
-    const coverageUntilDate = extendCoverageUntilDate(
-      typeof userData.coverageUntilDate === "string" ? userData.coverageUntilDate : null,
+    const activeUntil = extendActiveUntil(
+      coverageEndsAt({
+        activeUntil: typeof userData.activeUntil === "string" ? userData.activeUntil : null,
+        coverageUntilDate:
+          typeof userData.coverageUntilDate === "string" ? userData.coverageUntilDate : null,
+        lastDepositAt: typeof userData.lastDepositAt === "string" ? userData.lastDepositAt : null,
+        activatedAt: typeof userData.activatedAt === "string" ? userData.activatedAt : null,
+      }),
       days,
+      new Date(updatedAt),
     );
     tx.set(chargeRef, {
       recurringId: subscription.id,
@@ -260,7 +268,7 @@ async function creditRecurringCharge(input: {
         saldoDisponivel: FieldValue.increment(split.reserveAmount),
         depositosCount: FieldValue.increment(1),
         lastDepositAt: updatedAt,
-        coverageUntilDate,
+        activeUntil,
         ...(blocked ? {} : { status: "ativo" }),
         updatedAt: FieldValue.serverTimestamp(),
       },

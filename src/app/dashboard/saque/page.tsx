@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import { brl } from "@/lib/dashboard-meta";
 import { CheckCircle, Clock3, Info, KeyRound, ShieldCheck } from "lucide-react";
 import { useMemberSession } from "@/hooks/useMemberSession";
+import { fetchMovements } from "@/lib/movements-client";
 import { requestWithdrawal } from "@/lib/withdrawal-store";
 
 export default function SaquePage() {
@@ -16,8 +17,26 @@ export default function SaquePage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const { member } = useMemberSession();
-  const saldoDisponivel =
-    (member?.saldoDisponivel ?? 0) + (member?.saldoBonus ?? 0);
+  const [emAnalise, setEmAnalise] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const saldoBruto = (member?.saldoDisponivel ?? 0) + (member?.saldoBonus ?? 0);
+  // Pedidos ainda em análise já "reservam" saldo: só dá para sacar o que sobra.
+  const saldoDisponivel = Math.max(0, Math.round((saldoBruto - emAnalise) * 100) / 100);
+
+  useEffect(() => {
+    if (!member?.id) return;
+    let active = true;
+    fetchMovements()
+      .then((result) => {
+        if (active) setEmAnalise(result.summary.emAnalise);
+      })
+      .catch(() => {
+        if (active) setEmAnalise(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [member?.id, refreshKey]);
   const [nowMs] = useState(() => Date.now());
   const lockedUntil = member?.withdrawalLockedUntil
     ? new Date(member.withdrawalLockedUntil)
@@ -30,6 +49,15 @@ export default function SaquePage() {
     e.preventDefault();
     if (!member || sending || withdrawalLocked) return;
     setError("");
+    const requested = Number(valor);
+    if (requested > saldoDisponivel + 0.001) {
+      setError(
+        saldoDisponivel > 0
+          ? `Você só pode sacar até ${brl(saldoDisponivel)}.`
+          : "Você não tem saldo disponível para saque.",
+      );
+      return;
+    }
     setSending(true);
     const result = await requestWithdrawal({
       memberId: member.id,
@@ -44,6 +72,7 @@ export default function SaquePage() {
       setError(result.error);
       return;
     }
+    setRefreshKey((key) => key + 1);
     setEnviado(true);
   };
 
@@ -54,7 +83,12 @@ export default function SaquePage() {
           <p className="text-[12.5px] opacity-70 mb-1.5">Saldo disponível para saque</p>
           <p className="font-mono-num font-display text-[28px] font-bold">{brl(saldoDisponivel)}</p>
         </div>
-        <p className="text-xs opacity-60">mín. R$ 10,00 · máx. {brl(saldoDisponivel)}</p>
+        <p className="text-xs opacity-60 text-right">
+          mín. R$ 10,00 · máx. {brl(saldoDisponivel)}
+          {emAnalise > 0 ? (
+            <span className="block mt-1">{brl(emAnalise)} em saques em análise</span>
+          ) : null}
+        </p>
       </div>
 
       <div className="grid lg:grid-cols-[minmax(0,1.15fr)_380px] gap-6 items-start">
@@ -67,9 +101,14 @@ export default function SaquePage() {
           <p className="text-ink-soft text-sm mb-6">
             Sua solicitação foi recebida. Prazo de processamento: até 3 dias úteis.
           </p>
-          <Link href="/dashboard" className="btn-primary btn-md">
-            Voltar ao painel
-          </Link>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <Link href="/dashboard/extrato" className="btn-primary btn-md">
+              Ver meu extrato
+            </Link>
+            <Link href="/dashboard" className="btn-md rounded-xl border border-line px-5 py-3 text-sm font-semibold text-ink-soft hover:text-ink">
+              Voltar ao painel
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="card p-6 sm:p-8">

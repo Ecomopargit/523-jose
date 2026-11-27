@@ -13,6 +13,9 @@ import {
   useFonts,
 } from "@expo-google-fonts/manrope";
 
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { TileTransitionProvider } from "./src/components/ShortcutTransition";
 import { AuthProvider, useAuth } from "./src/context/AuthContext";
 import { hasCompletedOnboarding } from "./src/features/onboarding";
 import { AppTabs } from "./src/navigation/AppTabs";
@@ -31,6 +34,9 @@ import { AdminOperationsScreen } from "./src/screens/AdminOperationsScreen";
 import { AdminMemberScreen } from "./src/screens/AdminMemberScreen";
 import { AdminWithdrawalScreen } from "./src/screens/AdminWithdrawalScreen";
 import { AdminChatScreen } from "./src/screens/AdminChatScreen";
+import { MovementsScreen } from "./src/screens/MovementsScreen";
+import { AdminCreditScreen } from "./src/screens/AdminCreditScreen";
+import { CreditScreen } from "./src/screens/CreditScreen";
 import { colors } from "./src/theme";
 import type { RootStackParamList } from "./src/types";
 import { configureNotificationHandler, syncDepositReminderFromStorage } from "./src/lib/notifications";
@@ -132,6 +138,8 @@ function RootNavigator() {
               <Stack.Screen name="AdminMember" component={AdminMemberScreen} options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="AdminWithdrawal" component={AdminWithdrawalScreen} options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="AdminChat" component={AdminChatScreen} options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="AdminCredit" component={AdminCreditScreen} options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="Movements" component={MovementsScreen} options={{ animation: "slide_from_right" }} />
             </>
           ) : (
             <>
@@ -142,6 +150,8 @@ function RootNavigator() {
               <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="HelpCenter" component={HelpCenterScreen} options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="Movements" component={MovementsScreen} options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="Credit" component={CreditScreen} options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="BenefitDetail" component={BenefitDetailScreen} options={{ animation: "slide_from_right" }} />
             </>
           )
@@ -176,10 +186,14 @@ export default function App() {
   }
 
   return (
-    <AuthProvider>
-      <StatusBar style="light" />
-      <RootNavigator />
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <TileTransitionProvider>
+          <StatusBar style="light" />
+          <RootNavigator />
+        </TileTransitionProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }
 

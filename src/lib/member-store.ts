@@ -53,7 +53,9 @@ export type MemberProfile = {
   referralBonusPaidGroups: number;
   activatedAt: string | null;
   lastDepositAt: string | null;
-  /** Último dia (YYYY-MM-DD Brasília) com acesso aos benefícios. */
+  /** Momento (ISO) em que a ativação vence; cada R$ 7 pago soma 24h. */
+  activeUntil: string | null;
+  /** Legado: último dia (YYYY-MM-DD Brasília) com acesso aos benefícios. */
   coverageUntilDate: string | null;
   withdrawalLockedUntil: string | null;
   createdAt: string;
@@ -128,6 +130,7 @@ function mapUserDoc(id: string, data: Record<string, unknown>): MemberProfile {
     referralBonusPaidGroups: Number(data.referralBonusPaidGroups ?? 0),
     activatedAt: data.activatedAt ? tsToIso(data.activatedAt) : null,
     lastDepositAt: data.lastDepositAt ? tsToIso(data.lastDepositAt) : null,
+    activeUntil: data.activeUntil ? tsToIso(data.activeUntil) : null,
     coverageUntilDate:
       typeof data.coverageUntilDate === "string" && data.coverageUntilDate
         ? data.coverageUntilDate
@@ -216,6 +219,7 @@ export type RegisterInput = Omit<
   | "referralBonusPaidGroups"
   | "activatedAt"
   | "lastDepositAt"
+  | "activeUntil"
   | "coverageUntilDate"
   | "withdrawalLockedUntil"
   | "photoURL"

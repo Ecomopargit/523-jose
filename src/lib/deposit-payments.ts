@@ -9,7 +9,8 @@ import {
 import { adminDb } from "@/lib/firebase-admin";
 import {
   coverageDaysFromAmount,
-  extendCoverageUntilDate,
+  coverageEndsAt,
+  extendActiveUntil,
 } from "@/lib/member-status";
 import {
   createDepositPixPayment,
@@ -155,9 +156,16 @@ export async function applyApprovedDeposit(payment: DepositPayment) {
     const userData = userSnap.data() || {};
     const blocked = userData.status === "bloqueado";
     const days = coverageDaysFromAmount(payment.amount);
-    const coverageUntilDate = extendCoverageUntilDate(
-      typeof userData.coverageUntilDate === "string" ? userData.coverageUntilDate : null,
+    const activeUntil = extendActiveUntil(
+      coverageEndsAt({
+        activeUntil: typeof userData.activeUntil === "string" ? userData.activeUntil : null,
+        coverageUntilDate:
+          typeof userData.coverageUntilDate === "string" ? userData.coverageUntilDate : null,
+        lastDepositAt: typeof userData.lastDepositAt === "string" ? userData.lastDepositAt : null,
+        activatedAt: typeof userData.activatedAt === "string" ? userData.activatedAt : null,
+      }),
       days,
+      new Date(stamp),
     );
     tx.update(paymentRef, {
       status: "approved",
@@ -173,7 +181,7 @@ export async function applyApprovedDeposit(payment: DepositPayment) {
         saldoDisponivel: FieldValue.increment(credit),
         depositosCount: FieldValue.increment(1),
         lastDepositAt: stamp,
-        coverageUntilDate,
+        activeUntil,
         ...(blocked ? {} : { status: "ativo" }),
         updatedAt: FieldValue.serverTimestamp(),
       },
