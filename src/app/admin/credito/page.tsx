@@ -13,6 +13,7 @@ import {
   type CreditRequest,
   type CreditStatus,
 } from "@/lib/credit-types";
+import LocationMap from "@/components/LocationMap";
 import { brl } from "@/lib/dashboard-meta";
 import { fetchDocuments } from "@/lib/documents-client";
 import { DOCUMENT_TYPES, type MemberDocument } from "@/lib/documents-types";
@@ -316,6 +317,30 @@ function CreditDrawer({
                 {member?.notasAdmin ? <Data label="Notas do admin sobre o associado" value={member.notasAdmin} /> : null}
               </div>
             )}
+          </section>
+
+          <section>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-green-600">Localização do associado</p>
+            {(() => {
+              const location = item.location ?? member?.location ?? null;
+              if (!location) {
+                return (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-ink-soft">
+                    Este associado não informou a localização.
+                  </p>
+                );
+              }
+              return (
+                <div className="space-y-2">
+                  <LocationMap location={location} height={220} />
+                  <p className="text-[11.5px] text-ink-soft">
+                    {item.location ? "Capturada no momento do pedido" : "Salva no cadastro"}
+                    {location.capturedAt ? ` · ${dateTime(location.capturedAt)}` : ""}
+                    {member?.cidade ? ` · Endereço cadastrado: ${member.cidade}/${member.estado}` : ""}
+                  </p>
+                </div>
+              );
+            })()}
           </section>
 
           <section>

@@ -1,3 +1,5 @@
+import type { MemberLocation } from "@/lib/location-types";
+
 /** Tipos e regras do crédito (sem dependências de servidor, usável no navegador). */
 
 /** Valor máximo que um associado pode solicitar por pedido. */
@@ -9,6 +11,9 @@ export const CREDIT_GRACE_DAYS = 30;
 
 /** Exige CNH ou RG enviado para poder solicitar crédito (o admin precisa ver o documento). */
 export const CREDIT_REQUIRES_IDENTITY = true;
+
+/** Exige a localização do associado para pedir crédito (o admin valida o ponto no mapa). */
+export const CREDIT_REQUIRES_LOCATION = true;
 
 export type CreditStatus = "solicitado" | "aprovado" | "liberado" | "recusado";
 
@@ -39,6 +44,8 @@ export type CreditRequest = {
   decidedAt: string;
   decidedByName: string;
   adminNote: string;
+  /** Localização do associado no momento do pedido (null em pedidos antigos). */
+  location: MemberLocation | null;
 };
 
 export type CreditEligibility = {
@@ -54,6 +61,8 @@ export type CreditEligibility = {
   openRequestId: string | null;
   /** O associado já enviou CNH ou RG. */
   hasIdentityDocument: boolean;
+  /** O associado já informou a localização. */
+  hasLocation: boolean;
 };
 
 /** Visão resumida do associado para o admin analisar o pedido. */
@@ -74,6 +83,8 @@ export type CreditMemberSnapshot = {
   saldoBonus: number;
   depositosCount: number;
   notasAdmin: string;
+  /** Localização atual salva no cadastro do associado. */
+  location: MemberLocation | null;
 };
 
 export type CreditListResponse = {

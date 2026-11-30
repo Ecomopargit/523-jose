@@ -23,6 +23,7 @@ import {
   isValidCpf,
 } from "@/lib/input-format";
 import { removeMemberPhotoWeb, uploadMemberPhotoWeb } from "@/lib/profile-photo";
+import { sanitizeFullName, validateFullName } from "@/lib/full-name";
 import {
   Car,
   CreditCard,
@@ -119,7 +120,8 @@ export default function PerfilPage() {
 
   const handleSave = async () => {
     if (!form) return;
-    if (!form.nome.trim()) return setError("Informe seu nome completo.");
+    const nameError = validateFullName(form.nome);
+    if (nameError) return setError(nameError);
     if (!isValidCpf(form.cpf)) return setError("CPF inválido. Confira os 11 dígitos.");
     if (!form.telefone.trim()) return setError("Informe um telefone para contato.");
 
@@ -326,7 +328,7 @@ export default function PerfilPage() {
                     id="perfil-nome"
                     className="field"
                     value={form.nome}
-                    onChange={(e) => set("nome", e.target.value)}
+                    onChange={(e) => set("nome", sanitizeFullName(e.target.value))}
                   />
                 </div>
 

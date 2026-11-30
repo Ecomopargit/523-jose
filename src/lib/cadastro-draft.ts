@@ -1,3 +1,5 @@
+import type { MemberLocation } from "@/lib/location-types";
+
 export const CADASTRO_DRAFT_KEY = "ecomopar:cadastro-draft-v1";
 export const CADASTRO_RETURN_KEY = "ecomopar:cadastro-return-v1";
 
@@ -24,6 +26,7 @@ export type CadastroDraft = {
     aderiuIndicacao: boolean;
     codigoIndicacao: string;
     aceitaTermos: boolean;
+    location?: MemberLocation | null;
   };
 };
 

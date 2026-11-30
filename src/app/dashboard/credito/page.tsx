@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import DashboardShell from "@/components/DashboardShell";
 import { useMemberSession } from "@/hooks/useMemberSession";
 import DocumentSlots, { type DocumentSlotState } from "@/components/DocumentSlots";
+import LocationPicker from "@/components/LocationPicker";
+import { saveMemberLocation } from "@/lib/member-store";
+import type { MemberLocation } from "@/lib/location-types";
 import { fetchCredits, requestCredit } from "@/lib/credit-client";
 import { fileToDocumentDataUrl } from "@/lib/document-image";
 import { fetchDocuments, removeDocument, uploadDocument } from "@/lib/documents-client";
@@ -54,6 +57,9 @@ export default function CreditoPage() {
   const [docBusy, setDocBusy] = useState<DocumentType | null>(null);
   const [docError, setDocError] = useState("");
 
+  const [savedLocation, setSavedLocation] = useState<MemberLocation | null>(null);
+  const [locError, setLocError] = useState("");
+
   const load = useCallback(async () => {
     try {
       // Falha ao listar documentos não pode derrubar a tela de crédito.
@@ -87,6 +93,18 @@ export default function CreditoPage() {
   }, [member?.chavePix, chavePix]);
 
   const blocked = !eligibility?.eligible;
+  const location = savedLocation ?? member?.location ?? null;
+
+  async function handleLocation(next: MemberLocation) {
+    setLocError("");
+    const result = await saveMemberLocation(next);
+    if (!result.ok) {
+      setLocError(result.error);
+      return;
+    }
+    setSavedLocation(next);
+    await load();
+  }
 
   async function handlePickDocument(type: DocumentType, file: File) {
     setDocError("");
@@ -155,6 +173,18 @@ export default function CreditoPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_380px]">
         <div className="space-y-6">
+          <div className="card p-6 sm:p-8">
+            <div className="mb-5 border-b border-line-soft pb-5">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-green-600">Sua localização</p>
+              <h2 className="font-display text-xl font-semibold tracking-tight sm:text-2xl">Confirme onde você está</h2>
+              <p className="mt-1.5 text-sm text-ink-soft">
+                Obrigatória para pedir crédito. O administrador vê o ponto no mapa ao analisar seu pedido.
+              </p>
+            </div>
+            <LocationPicker value={location} onChange={(next) => void handleLocation(next)} />
+            {locError ? <p role="alert" className="mt-3 rounded-xl bg-brick-100 px-3 py-2.5 text-xs text-brick-600">{locError}</p> : null}
+          </div>
+
           <div className="card p-6 sm:p-8">
             <div className="mb-5 border-b border-line-soft pb-5">
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-green-600">Seus documentos</p>

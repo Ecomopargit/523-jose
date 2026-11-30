@@ -3,6 +3,7 @@ import { collection, doc, getDocs, serverTimestamp, updateDoc } from "firebase/f
 import { auth, db } from "./firebase";
 import { effectiveMemberStatus } from "./member-status";
 import type { MemberProfile } from "../types";
+import { parseLocation } from "./location";
 
 function apiBase() {
   return (process.env.EXPO_PUBLIC_API_URL || "https://ecomopar-523.netlify.app").replace(/\/$/, "");
@@ -72,6 +73,7 @@ export async function getAdminStats(): Promise<AdminStats> {
         depositosCount: Number(data.depositosCount ?? 0),
         notasAdmin: String(data.notasAdmin ?? ""),
         photoURL: String(data.photoURL ?? ""),
+        location: parseLocation(data.location),
         updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : data.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
         createdAt: typeof data.createdAt === "string" ? data.createdAt : data.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
       } as MemberProfile;

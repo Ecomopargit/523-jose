@@ -8,12 +8,14 @@ import {
   CREDIT_MIN,
   CREDIT_OPEN_STATUSES,
   CREDIT_REQUIRES_IDENTITY,
+  CREDIT_REQUIRES_LOCATION,
   type CreditEligibility,
   type CreditMemberSnapshot,
   type CreditRequest,
   type CreditStatus,
 } from "@/lib/credit-types";
 import { effectiveMemberStatus } from "@/lib/member-status";
+import { parseLocation } from "@/lib/location-types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -77,6 +79,11 @@ export function computeEligibility(
     reasons.push("Envie sua CNH ou RG para solicitar crédito.");
   }
 
+  const hasLocation = Boolean(parseLocation(member.location));
+  if (CREDIT_REQUIRES_LOCATION && !hasLocation) {
+    reasons.push("Compartilhe sua localização para solicitar crédito.");
+  }
+
   if (openRequestId) {
     reasons.push("Você já tem um pedido de crédito em andamento.");
   }
@@ -90,6 +97,7 @@ export function computeEligibility(
     daysSinceActivation: days,
     openRequestId,
     hasIdentityDocument: identity,
+    hasLocation,
   };
 }
 
@@ -110,6 +118,7 @@ export function creditFromDoc(doc: DocumentSnapshot<DocumentData>): CreditReques
     decidedAt: toIso(data.decidedAt),
     decidedByName: String(data.decidedByName ?? ""),
     adminNote: String(data.adminNote ?? ""),
+    location: parseLocation(data.location),
   };
 }
 
@@ -149,5 +158,6 @@ export function memberSnapshot(id: string, data: DocumentData): CreditMemberSnap
     saldoBonus: num(data.saldoBonus),
     depositosCount: num(data.depositosCount),
     notasAdmin: String(data.notasAdmin ?? ""),
+    location: parseLocation(data.location),
   };
 }

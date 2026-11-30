@@ -15,6 +15,7 @@ import {
   type CreditListResponse,
 } from "@/lib/credit-types";
 import { listDocumentTypes } from "@/lib/documents";
+import { parseLocation } from "@/lib/location-types";
 import { adminDb } from "@/lib/firebase-admin";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +134,7 @@ export async function POST(request: NextRequest) {
         value: valueCents / 100,
         pixKey,
         reason,
+        location: parseLocation(member.location),
         status: "solicitado",
         requestedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),

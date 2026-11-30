@@ -28,6 +28,9 @@ import { INTAKE_PHASES, OPTIONAL_PHASES, PHASE_COPY, VEHICLE_TYPES, type IntakeP
 import { clearRegisterDraft, loadRegisterDraft, saveRegisterDraft } from "../features/intake/draft";
 import { Button, Field } from "../components/UI";
 import { DocumentSlots } from "../components/DocumentSlots";
+import { LocationPicker } from "../components/LocationPicker";
+import { sanitizeFullName, validateFullName } from "../lib/full-name";
+import type { MemberLocation } from "../lib/location";
 import { DOCUMENT_LABEL, pickDocumentImage, uploadDocument, type DocumentType } from "../lib/documents";
 import { register } from "../lib/members";
 import { colors, fonts, shadow } from "../theme";
@@ -60,7 +63,9 @@ export function RegisterScreen({ navigation }: Props) {
   const [phase, setPhase] = useState<IntakePhase>("intro");
   const [form, setForm] = useState(initial);
   const [accepted, setAccepted] = useState(false);
+  const [location, setLocation] = useState<MemberLocation | null>(null);
   const [loading, setLoading] = useState(false);
+  const [nameWarning, setNameWarning] = useState("");
   const [draftReady, setDraftReady] = useState(false);
   // Fotos dos documentos ficam só na memória (são pesadas demais para o rascunho).
   const [docs, setDocs] = useState<Partial<Record<DocumentType, string>>>({});
@@ -78,6 +83,7 @@ export function RegisterScreen({ navigation }: Props) {
       setPhase(draft.phase);
       setForm(draft.form);
       setAccepted(draft.accepted);
+      setLocation(draft.location ?? null);
       setDraftReady(true);
     });
     return () => {
@@ -87,8 +93,8 @@ export function RegisterScreen({ navigation }: Props) {
 
   useEffect(() => {
     if (!draftReady) return;
-    void saveRegisterDraft({ phase, form, accepted });
-  }, [accepted, draftReady, form, phase]);
+    void saveRegisterDraft({ phase, form, accepted, location });
+  }, [accepted, draftReady, form, location, phase]);
 
   useFocusEffect(
     useCallback(() => {
@@ -97,13 +103,14 @@ export function RegisterScreen({ navigation }: Props) {
         setPhase(draft.phase);
         setForm(draft.form);
         setAccepted(draft.accepted);
+        setLocation(draft.location ?? null);
         setDraftReady(true);
       });
     }, []),
   );
 
   function openTerms() {
-    void saveRegisterDraft({ phase, form, accepted });
+    void saveRegisterDraft({ phase, form, accepted, location });
     navigation.push("PrivacyPolicy", { origin: "register" });
   }
 
@@ -114,7 +121,6 @@ export function RegisterScreen({ navigation }: Props) {
 
   const missingAccount = useMemo(() => {
     const gaps: string[] = [];
-    if (!form.nome.trim()) gaps.push("nome");
     if (!form.cpf.replace(/\D/g, "")) gaps.push("CPF");
     if (!form.telefone.trim()) gaps.push("telefone");
     if (!form.email.trim()) gaps.push("e-mail");
@@ -173,6 +179,10 @@ export function RegisterScreen({ navigation }: Props) {
       goTo("you");
       return;
     }
+    if (phase === "you" && form.nome.trim() && validateFullName(form.nome)) {
+      Alert.alert("Nome completo", validateFullName(form.nome));
+      return;
+    }
     if (phase === "you" && form.cpf && !isValidCpf(form.cpf)) {
       Alert.alert("CPF inválido", "Confira os números e tente de novo.");
       return;
@@ -181,6 +191,15 @@ export function RegisterScreen({ navigation }: Props) {
   }
 
   async function submit() {
+    const nameError = validateFullName(form.nome);
+    if (nameError) {
+      Alert.alert("Nome completo", nameError);
+      return;
+    }
+    if (!location) {
+      Alert.alert("Localização obrigatória", "Compartilhe sua localização para criar a conta.");
+      return;
+    }
     if (missingAccount.length) {
       Alert.alert(
         "Complete o acesso",
@@ -207,7 +226,8 @@ export function RegisterScreen({ navigation }: Props) {
 
     setLoading(true);
     const result = await register({
-      nome: form.nome,
+      nome: form.nome.trim(),
+      location,
       email: form.email,
       password: form.password,
       cpf: form.cpf,
@@ -329,7 +349,13 @@ export function RegisterScreen({ navigation }: Props) {
 
           {phase === "you" ? (
             <View style={styles.form}>
-              <Field autoCapitalize="words" icon="user" label="Nome completo" onChangeText={set("nome")} placeholder="Como está no documento" value={form.nome} />
+              <Field autoCapitalize="words" icon="user" label="Nome completo" onChangeText={(value) => {
+                const clean = sanitizeFullName(value);
+                set("nome")(clean);
+                if (!clean) setNameWarning("");
+                else if (/[^\p{L}\s'’`´-]/u.test(value)) setNameWarning(value.includes("@") ? "Aqui vai o seu nome completo, não o e-mail. O e-mail é informado na etapa da conta." : "O nome só aceita letras. Números e símbolos foram removidos.");
+              }} placeholder="Nome e sobrenome, como no documento" value={form.nome} />
+              <Text style={[styles.hintText, nameWarning ? styles.hintWarn : null]}>{nameWarning || "Só letras. Não digite e-mail, números ou símbolos aqui."}</Text>
               <Field icon="calendar" keyboardType="numeric" label="Data de nascimento" onChangeText={(value) => set("dataNascimento")(formatBirthDate(value))} placeholder="DD/MM/AAAA" value={form.dataNascimento} />
               <Field icon="file-text" keyboardType="numeric" label="CPF" onChangeText={(value) => set("cpf")(formatCpf(value))} placeholder="000.000.000-00" value={form.cpf} />
               <Field icon="phone" keyboardType="phone-pad" label="Telefone / WhatsApp" onChangeText={(value) => set("telefone")(formatPhone(value))} placeholder="(11) 90000-0000" value={form.telefone} />
@@ -348,6 +374,9 @@ export function RegisterScreen({ navigation }: Props) {
                   <Field icon="hash" keyboardType="numeric" label="CEP" onChangeText={(value) => set("cep")(formatCep(value))} placeholder="00000-000" value={form.cep} />
                 </View>
               </View>
+              <Text style={styles.fieldLabel}>Sua localização (obrigatória)</Text>
+              <Text style={styles.hintText}>Usamos para a equipe validar seu cadastro e seus pedidos de crédito. Permita o acesso quando o celular pedir.</Text>
+              <LocationPicker onChange={setLocation} value={location} />
             </View>
           ) : null}
 
@@ -397,8 +426,14 @@ export function RegisterScreen({ navigation }: Props) {
 
           {phase === "account" ? (
             <View style={styles.form}>
-              {!form.nome.trim() ? (
-                <Field autoCapitalize="words" icon="user" label="Nome completo" onChangeText={set("nome")} value={form.nome} />
+              {validateFullName(form.nome) ? (
+                <Field autoCapitalize="words" icon="user" label="Nome completo" onChangeText={(value) => set("nome")(sanitizeFullName(value))} placeholder="Nome e sobrenome, como no documento" value={form.nome} />
+              ) : null}
+              {!location ? (
+                <>
+                  <Text style={styles.fieldLabel}>Sua localização (obrigatória)</Text>
+                  <LocationPicker onChange={setLocation} value={location} />
+                </>
               ) : null}
               {!form.cpf.replace(/\D/g, "") ? (
                 <Field icon="file-text" keyboardType="numeric" label="CPF" onChangeText={(value) => set("cpf")(formatCpf(value))} placeholder="000.000.000-00" value={form.cpf} />
@@ -510,6 +545,8 @@ const styles = StyleSheet.create({
   previewDetail: { color: colors.inkFaint, fontFamily: fonts.regular, fontSize: 12, marginTop: 1 },
   form: { gap: 16 },
   fieldLabel: { color: colors.ink, fontFamily: fonts.semibold, fontSize: 13, marginBottom: -6 },
+  hintText: { color: colors.inkSoft, fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, marginTop: -6 },
+  hintWarn: { color: colors.danger, fontFamily: fonts.semibold },
   columns: { flexDirection: "row", gap: 10 },
   termsRow: { alignItems: "flex-start", flexDirection: "row", gap: 10, paddingTop: 4 },
   checkbox: {

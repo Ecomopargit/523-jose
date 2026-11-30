@@ -23,6 +23,8 @@ import {
 import { auth, db } from "@/lib/firebase";
 import { listAllActivationPayments } from "@/lib/activation-store";
 import { effectiveMemberStatus } from "@/lib/member-status";
+import { validateFullName } from "@/lib/full-name";
+import { isValidCoordinates, parseLocation, type MemberLocation } from "@/lib/location-types";
 
 export type MemberStatus = "pendente" | "ativo" | "inadimplente" | "bloqueado";
 export type UserRole = "member" | "admin";
@@ -68,6 +70,8 @@ export type MemberProfile = {
   depositosCount: number;
   notasAdmin: string;
   photoURL: string;
+  /** Localização informada no cadastro (ou atualizada depois). */
+  location: MemberLocation | null;
 };
 
 export const ADMIN_EMAIL = "admin@ecomopar.org";
@@ -148,6 +152,7 @@ function mapUserDoc(id: string, data: Record<string, unknown>): MemberProfile {
     depositosCount: Number(data.depositosCount ?? 0),
     notasAdmin: String(data.notasAdmin ?? ""),
     photoURL: String(data.photoURL ?? ""),
+    location: parseLocation(data.location),
   };
 }
 
@@ -223,8 +228,10 @@ export type RegisterInput = Omit<
   | "coverageUntilDate"
   | "withdrawalLockedUntil"
   | "photoURL"
+  | "location"
 > & {
   password: string;
+  location: MemberLocation;
 };
 
 export async function registerMember(
@@ -237,6 +244,11 @@ export async function registerMember(
   }
   if (!input.password || input.password.length < 6) {
     return { ok: false, error: "A senha precisa ter pelo menos 6 caracteres." };
+  }
+  const nameError = validateFullName(input.nome);
+  if (nameError) return { ok: false, error: nameError };
+  if (!input.location || !isValidCoordinates(input.location.latitude, input.location.longitude)) {
+    return { ok: false, error: "Compartilhe sua localização para concluir o cadastro." };
   }
 
   try {
@@ -269,6 +281,12 @@ export async function registerMember(
       depositosCount: 0,
       notasAdmin: "",
       photoURL: "",
+      location: {
+        latitude: input.location.latitude,
+        longitude: input.location.longitude,
+        accuracy: Math.max(0, Math.round(input.location.accuracy || 0)),
+        capturedAt: input.location.capturedAt || new Date().toISOString(),
+      },
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -438,6 +456,8 @@ export async function updateMemberSelf(
 ): Promise<{ ok: true; member: MemberProfile } | { ok: false; error: string }> {
   const user = auth.currentUser;
   if (!user) return { ok: false, error: "Sessão expirada. Entre novamente." };
+  const nameError = validateFullName(patch.nome);
+  if (nameError) return { ok: false, error: nameError };
 
   try {
     const clean = {
@@ -469,6 +489,32 @@ export async function updateMemberSelf(
   } catch (err) {
     console.error("Falha ao atualizar perfil:", err);
     return { ok: false, error: "Não foi possível salvar seus dados. Tente novamente." };
+  }
+}
+
+/** Salva (ou atualiza) a localização do próprio associado. */
+export async function saveMemberLocation(
+  location: MemberLocation,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = auth.currentUser;
+  if (!user) return { ok: false, error: "Sessão expirada. Entre novamente." };
+  if (!isValidCoordinates(location.latitude, location.longitude)) {
+    return { ok: false, error: "Localização inválida. Tente novamente." };
+  }
+  try {
+    await updateDoc(doc(db, USERS, user.uid), {
+      location: {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        accuracy: Math.max(0, Math.round(location.accuracy || 0)),
+        capturedAt: location.capturedAt || new Date().toISOString(),
+      },
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true };
+  } catch (err) {
+    console.error("Falha ao salvar localização:", err);
+    return { ok: false, error: "Não foi possível salvar sua localização. Tente novamente." };
   }
 }
 

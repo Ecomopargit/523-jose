@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from "@react-navigation/native";
+import type { MemberLocation } from "./lib/location";
 
 export type MemberStatus = "pendente" | "ativo" | "inadimplente" | "bloqueado";
 
@@ -43,6 +44,7 @@ export type MemberProfile = {
   depositosCount: number;
   notasAdmin: string;
   photoURL: string;
+  location: MemberLocation | null;
 };
 
 export type RootStackParamList = {

@@ -6,6 +6,9 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, Re
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { DocumentSlots, type DocumentSlotState } from "../components/DocumentSlots";
+import { LocationPicker } from "../components/LocationPicker";
+import { saveMemberLocation } from "../lib/members";
+import type { MemberLocation } from "../lib/location";
 import { ScreenAtmosphere } from "../components/UI";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -44,6 +47,8 @@ export function CreditScreen({ navigation }: Props) {
   const [docSlots, setDocSlots] = useState<Partial<Record<DocumentType, DocumentSlotState>>>({});
   const [docBusy, setDocBusy] = useState<DocumentType | null>(null);
   const [docError, setDocError] = useState("");
+  const [savedLocation, setSavedLocation] = useState<MemberLocation | null>(null);
+  const [locError, setLocError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -71,6 +76,18 @@ export function CreditScreen({ navigation }: Props) {
   }
 
   const blocked = !eligibility?.eligible;
+  const location = savedLocation ?? member?.location ?? null;
+
+  async function handleLocation(next: MemberLocation) {
+    setLocError("");
+    const result = await saveMemberLocation(next);
+    if (!result.ok) {
+      setLocError(result.error);
+      return;
+    }
+    setSavedLocation(next);
+    await load();
+  }
 
   async function pickDocument(type: DocumentType, source: "camera" | "library") {
     setDocError("");
@@ -152,6 +169,17 @@ export function CreditScreen({ navigation }: Props) {
             <Text style={styles.heroValue}>até {money(CREDIT_MAX)}</Text>
             <Text style={styles.heroHint}>Sujeito à análise · carência de {eligibility?.graceDays ?? 30} dias</Text>
           </View>
+
+          {!loading && !loadError ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Sua localização</Text>
+              <Text style={styles.hint}>Obrigatória para pedir crédito. O administrador vê o ponto no mapa ao analisar seu pedido.</Text>
+              <View style={{ marginTop: 12 }}>
+                <LocationPicker onChange={handleLocation} value={location} />
+              </View>
+              {locError ? <Text style={styles.errorText}>{locError}</Text> : null}
+            </View>
+          ) : null}
 
           {!loading && !loadError ? (
             <View style={styles.card}>

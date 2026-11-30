@@ -15,6 +15,8 @@ import { auth, db } from "./firebase";
 import { uploadProfilePhoto as uploadProfilePhotoToStorage } from "./profile-photo";
 import type { MemberProfile } from "../types";
 import { ensureReferralProfile } from "./referrals";
+import { validateFullName } from "./full-name";
+import { isValidCoordinates, parseLocation, type MemberLocation } from "./location";
 
 function messageFor(code = "") {
   const messages: Record<string, string> = {
@@ -88,6 +90,7 @@ export async function getMember(uid: string): Promise<MemberProfile | null> {
     depositosCount: Number(data.depositosCount ?? 0),
     notasAdmin: String(data.notasAdmin ?? ""),
     photoURL: String(data.photoURL ?? ""),
+    location: parseLocation(data.location),
   };
 }
 
@@ -174,9 +177,15 @@ export type Registration = {
   locadora?: string;
   chavePix?: string;
   codigoIndicacao?: string;
+  location: MemberLocation;
 };
 
 export async function register(input: Registration) {
+  const nameError = validateFullName(input.nome);
+  if (nameError) return { ok: false as const, error: nameError };
+  if (!input.location || !isValidCoordinates(input.location.latitude, input.location.longitude)) {
+    return { ok: false as const, error: "Compartilhe sua localização para concluir o cadastro." };
+  }
   try {
     const email = input.email.trim().toLowerCase();
     const credential = await createUserWithEmailAndPassword(auth, email, input.password);
@@ -208,6 +217,12 @@ export async function register(input: Registration) {
       depositosCount: 0,
       notasAdmin: "",
       photoURL: "",
+      location: {
+        latitude: input.location.latitude,
+        longitude: input.location.longitude,
+        accuracy: Math.max(0, Math.round(input.location.accuracy || 0)),
+        capturedAt: input.location.capturedAt || new Date().toISOString(),
+      },
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -249,6 +264,8 @@ export type MemberProfileUpdate = {
 export async function updateMemberProfile(input: MemberProfileUpdate) {
   const user = auth.currentUser;
   if (!user) return { ok: false as const, error: "Sessão expirada. Entre novamente." };
+  const nameError = validateFullName(input.nome);
+  if (nameError) return { ok: false as const, error: nameError };
   try {
     const clean = {
       nome: input.nome.trim(),
@@ -267,6 +284,29 @@ export async function updateMemberProfile(input: MemberProfileUpdate) {
     };
     await updateDoc(doc(db, "users", user.uid), clean);
     await updateProfile(user, { displayName: clean.nome });
+    return { ok: true as const };
+  } catch (error) {
+    return { ok: false as const, error: messageFor((error as { code?: string }).code) };
+  }
+}
+
+/** Salva (ou atualiza) a localização do próprio associado. */
+export async function saveMemberLocation(location: MemberLocation) {
+  const user = auth.currentUser;
+  if (!user) return { ok: false as const, error: "Sessão expirada. Entre novamente." };
+  if (!isValidCoordinates(location.latitude, location.longitude)) {
+    return { ok: false as const, error: "Localização inválida. Tente novamente." };
+  }
+  try {
+    await updateDoc(doc(db, "users", user.uid), {
+      location: {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        accuracy: Math.max(0, Math.round(location.accuracy || 0)),
+        capturedAt: location.capturedAt || new Date().toISOString(),
+      },
+      updatedAt: serverTimestamp(),
+    });
     return { ok: true as const };
   } catch (error) {
     return { ok: false as const, error: messageFor((error as { code?: string }).code) };

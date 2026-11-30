@@ -47,6 +47,12 @@
           "color": "#0B3D2C"
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "A ECOMOPAR usa sua localização para a equipe validar seu cadastro e seus pedidos de crédito."
+        }
+      ],
       "expo-sharing",
       "expo-status-bar"
     ],

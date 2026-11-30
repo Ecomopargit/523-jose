@@ -18,6 +18,7 @@ import {
   type CreditStatus,
 } from "../lib/credit";
 import { DOCUMENT_TYPES, fetchDocuments, type MemberDocument } from "../lib/documents";
+import { LocationMap } from "../components/LocationMap";
 import { fetchMovements, type MovementsResponse } from "../lib/movements";
 import { colors, fonts, shadow } from "../theme";
 import type { RootStackParamList } from "../types";
@@ -265,6 +266,20 @@ function CreditDetail({
         {item.decidedAt ? (
           <Text style={styles.decided}>Última decisão em {dateTime(item.decidedAt)}{item.decidedByName ? ` por ${item.decidedByName}` : ""}{item.adminNote ? ` — “${item.adminNote}”` : ""}</Text>
         ) : null}
+
+        <Text style={styles.sectionTitle}>Localização do associado</Text>
+        {item.location ?? member?.location ? (
+          <>
+            <LocationMap height={200} location={(item.location ?? member?.location)!} />
+            <Text style={styles.decided}>
+              {item.location ? "Capturada no momento do pedido" : "Salva no cadastro"}
+              {(item.location ?? member?.location)?.capturedAt ? ` · ${dateTime((item.location ?? member?.location)!.capturedAt)}` : ""}
+              {member?.cidade ? ` · Endereço cadastrado: ${member.cidade}/${member.estado}` : ""}
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.decided}>Este associado não informou a localização.</Text>
+        )}
 
         <Text style={styles.sectionTitle}>Documentos do associado</Text>
         {docs === null ? (

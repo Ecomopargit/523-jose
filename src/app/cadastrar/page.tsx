@@ -34,6 +34,9 @@ import {
   isValidCpf,
 } from "@/lib/input-format";
 import DocumentSlots from "@/components/DocumentSlots";
+import LocationPicker from "@/components/LocationPicker";
+import { sanitizeFullName, validateFullName } from "@/lib/full-name";
+import type { MemberLocation } from "@/lib/location-types";
 import { fileToDocumentDataUrl } from "@/lib/document-image";
 import { uploadDocument } from "@/lib/documents-client";
 import { DOCUMENT_LABEL, type DocumentType } from "@/lib/documents-types";
@@ -68,6 +71,7 @@ type FormState = {
   aderiuIndicacao: boolean;
   codigoIndicacao: string;
   aceitaTermos: boolean;
+  location: MemberLocation | null;
 };
 
 const initialForm: FormState = {
@@ -91,6 +95,7 @@ const initialForm: FormState = {
   aderiuIndicacao: false,
   codigoIndicacao: "",
   aceitaTermos: false,
+  location: null,
 };
 
 const steps = [
@@ -117,6 +122,7 @@ export default function CadastrarPage() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<FormState>(initialForm);
   const [error, setError] = useState("");
+  const [nameWarning, setNameWarning] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [done, setDone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -133,6 +139,8 @@ export default function CadastrarPage() {
     if (!draft) return;
     setForm({
       ...draft.form,
+      nome: sanitizeFullName(draft.form.nome),
+      location: draft.form.location ?? null,
       cpf: formatCpf(draft.form.cpf),
       telefone: formatPhone(draft.form.telefone),
       cep: formatCep(draft.form.cep),
@@ -207,8 +215,12 @@ export default function CadastrarPage() {
 
   const validateStep = (n: number) => {
     if (n === 1) {
+      const nameError = validateFullName(form.nome);
+      if (nameError) {
+        setError(nameError);
+        return false;
+      }
       if (
-        !form.nome.trim() ||
         !form.cpf.trim() ||
         !form.dataNascimento ||
         !form.telefone.trim() ||
@@ -223,6 +235,10 @@ export default function CadastrarPage() {
       }
       if (!form.endereco.trim() || !form.cidade.trim() || !form.estado || !form.cep.trim()) {
         setError("Complete o endereço para continuar.");
+        return false;
+      }
+      if (!form.location) {
+        setError("Compartilhe sua localização para continuar. Ela é obrigatória.");
         return false;
       }
     }
@@ -246,6 +262,12 @@ export default function CadastrarPage() {
       setStep(1);
       return;
     }
+    const location = form.location;
+    if (!location) {
+      setError("Compartilhe sua localização para continuar. Ela é obrigatória.");
+      setStep(1);
+      return;
+    }
     if (!form.chavePix.trim() || !form.password || !form.aceitaTermos) {
       setError("Informe chave PIX, senha e aceite os termos.");
       return;
@@ -259,7 +281,8 @@ export default function CadastrarPage() {
     setError("");
     try {
       const result = await registerMember({
-        nome: form.nome,
+        nome: form.nome.trim(),
+        location,
         cpf: form.cpf,
         telefone: form.telefone,
         email: form.email,
@@ -423,9 +446,30 @@ export default function CadastrarPage() {
                     className="field"
                     required
                     value={form.nome}
-                    onChange={(e) => set("nome", e.target.value)}
-                    placeholder="Seu nome"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const clean = sanitizeFullName(raw);
+                      set("nome", clean);
+                      if (!clean) setNameWarning("");
+                      else if (/[^\p{L}\s'’`´-]/u.test(raw)) {
+                        setNameWarning(
+                          raw.includes("@")
+                            ? "Aqui vai o seu nome completo, não o e-mail. O e-mail é informado mais abaixo."
+                            : "O nome só aceita letras. Números e símbolos foram removidos.",
+                        );
+                      }
+                    }}
+                    placeholder="Nome e sobrenome, como no documento"
+                    autoComplete="name"
+                    autoCapitalize="words"
+                    maxLength={80}
                   />
+                  <p
+                    className={`mt-1.5 text-[11.5px] ${nameWarning ? "font-semibold text-brick-600" : "text-ink-faint"}`}
+                    role={nameWarning ? "alert" : undefined}
+                  >
+                    {nameWarning || "Só letras. Não digite e-mail, números ou símbolos aqui."}
+                  </p>
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
@@ -526,6 +570,15 @@ export default function CadastrarPage() {
                       onChange={(e) => set("cep", formatCep(e.target.value))}
                     />
                   </div>
+                </div>
+
+                <div>
+                  <FieldLabel required>Sua localização</FieldLabel>
+                  <p className="mb-2.5 text-[12.5px] text-ink-soft">
+                    Obrigatória. Usamos para a equipe validar seu cadastro e seus pedidos de crédito.
+                    Permita o acesso quando o navegador pedir.
+                  </p>
+                  <LocationPicker value={form.location} onChange={(location) => set("location", location)} />
                 </div>
               </div>
             )}

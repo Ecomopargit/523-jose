@@ -1,4 +1,5 @@
 import { call } from "./api";
+import type { MemberLocation } from "./location";
 
 export const CREDIT_MAX = 500;
 export const CREDIT_MIN = 10;
@@ -28,6 +29,8 @@ export type CreditRequest = {
   decidedAt: string;
   decidedByName: string;
   adminNote: string;
+  /** Localização do associado no momento do pedido (null em pedidos antigos). */
+  location?: MemberLocation | null;
 };
 
 export type CreditEligibility = {
@@ -39,6 +42,7 @@ export type CreditEligibility = {
   daysSinceActivation: number | null;
   openRequestId: string | null;
   hasIdentityDocument: boolean;
+  hasLocation?: boolean;
 };
 
 export type CreditMemberSnapshot = {
@@ -57,6 +61,7 @@ export type CreditMemberSnapshot = {
   saldoBonus: number;
   depositosCount: number;
   notasAdmin: string;
+  location?: MemberLocation | null;
 };
 
 export type CreditListResponse = {

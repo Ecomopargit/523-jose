@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import type { MemberLocation } from "../../lib/location";
 import type { IntakePhase } from "./types";
 
 export const REGISTER_DRAFT_KEY = "@ecomopar/register-draft-v1";
@@ -27,6 +28,7 @@ export type RegisterDraft = {
     confirmPassword: string;
   };
   accepted: boolean;
+  location?: MemberLocation | null;
 };
 
 export async function loadRegisterDraft(): Promise<RegisterDraft | null> {

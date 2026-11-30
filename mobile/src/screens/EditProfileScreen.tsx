@@ -33,6 +33,7 @@ import {
   formatPlaca,
   isValidCpf,
 } from "../features/intake/format";
+import { sanitizeFullName } from "../lib/full-name";
 import { colors, fonts, shadow } from "../theme";
 import type { RootStackParamList } from "../types";
 
@@ -200,7 +201,7 @@ export function EditProfileScreen({ navigation }: Props) {
           </View>
 
           <Section title="Dados pessoais" subtitle="Informações principais da sua conta">
-            <Field autoCapitalize="words" icon="user" label="Nome completo" onChangeText={set("nome")} value={form.nome} />
+            <Field autoCapitalize="words" icon="user" label="Nome completo" onChangeText={(value) => set("nome")(sanitizeFullName(value))} value={form.nome} />
             <Field icon="file-text" keyboardType="numeric" label="CPF" onChangeText={(value) => set("cpf")(formatCpf(value))} placeholder="000.000.000-00" value={form.cpf} />
             <Field icon="phone" keyboardType="phone-pad" label="Telefone / WhatsApp" onChangeText={(value) => set("telefone")(formatPhone(value))} placeholder="(11) 90000-0000" value={form.telefone} />
             <Field icon="calendar" keyboardType="numeric" label="Data de nascimento" onChangeText={(value) => set("dataNascimento")(formatBirthDate(value))} placeholder="DD/MM/AAAA" value={form.dataNascimento} />
