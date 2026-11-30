@@ -160,8 +160,7 @@ export function BenefitsScreen() {
           <Text style={styles.referralKicker}>INDIQUE E GANHE</Text>
           <Text style={styles.referralTitle}>Sua rede também pode dirigir mais tranquila.</Text>
           <Text style={styles.referralText}>
-            Compartilhe seu código. A cada 3 parceiros ativados, você recebe R$ 150. Saques
-            ficam em carência por 90 dias após sua ativação.
+            Compartilhe seu código. A cada 3 parceiros ativados, você recebe R$ 150.
           </Text>
           <View style={styles.codeRow}>
             <View>

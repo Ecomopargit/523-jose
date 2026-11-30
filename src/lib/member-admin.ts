@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 
 import { adminDb } from "@/lib/firebase-admin";
-import { activateReferralForMember, withdrawalLockUntil } from "@/lib/referrals";
+import { activateReferralForMember } from "@/lib/referrals";
 
 export async function activateMemberAdmin(memberId: string) {
   const userRef = adminDb.collection("users").doc(memberId);
@@ -19,9 +19,6 @@ export async function activateMemberAdmin(memberId: string) {
 
   if (!member.activatedAt) {
     patch.activatedAt = stamp;
-    if (member.aderiuIndicacao) {
-      patch.withdrawalLockedUntil = withdrawalLockUntil(stamp);
-    }
   }
 
   await userRef.set(patch, { merge: true });

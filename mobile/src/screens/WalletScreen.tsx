@@ -3,7 +3,7 @@ import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { IconBadge, ScreenAtmosphere, ScreenHeader } from "../components/UI";
@@ -22,12 +22,6 @@ export function WalletScreen({ navigation, route }: Props) {
   const [flow, setFlow] = useState<TransactionFlow | null>(null);
   const [movements, setMovements] = useState<MovementsResponse | null>(null);
   const total = (member?.saldoDisponivel || 0) + (member?.saldoBloqueado || 0) + (member?.saldoBonus || 0);
-  const lockedUntil = member?.withdrawalLockedUntil
-    ? new Date(member.withdrawalLockedUntil)
-    : null;
-  const withdrawalLocked = Boolean(
-    member?.aderiuIndicacao && lockedUntil && lockedUntil.getTime() > Date.now(),
-  );
   const pendingWithdrawals = movements?.summary.emAnalise ?? 0;
   // Pedidos em análise já reservam saldo: só dá para sacar o que sobra.
   const withdrawable = Math.max(
@@ -36,13 +30,6 @@ export function WalletScreen({ navigation, route }: Props) {
   );
 
   function openWithdrawal() {
-    if (withdrawalLocked && lockedUntil) {
-      Alert.alert(
-        "Saque em carência",
-        `Você aderiu ao Indique e Ganhe. Os saques serão liberados em ${lockedUntil.toLocaleDateString("pt-BR")}, após 90 dias da ativação.`,
-      );
-      return;
-    }
     setFlow("withdraw");
   }
 
@@ -88,7 +75,7 @@ export function WalletScreen({ navigation, route }: Props) {
 
         <View style={styles.actions}>
           <Action icon="plus" label="Depositar" hint="via PIX" onPress={() => navigation.navigate("Pagamentos")} primary />
-          <Action icon="arrow-down" label="Solicitar" hint={withdrawalLocked ? "em carência" : "saque"} onPress={openWithdrawal} />
+          <Action icon="arrow-down" label="Solicitar" hint="saque" onPress={openWithdrawal} />
         </View>
 
         <View style={styles.sectionHeading}><View><Text style={styles.section}>Composição da reserva</Text><Text style={styles.sectionHint}>Entenda onde está o seu patrimônio</Text></View><Feather color={colors.inkFaint} name="pie-chart" size={18} /></View>

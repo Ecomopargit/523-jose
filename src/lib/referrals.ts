@@ -5,8 +5,6 @@ import { adminDb } from "@/lib/firebase-admin";
 
 export const REFERRAL_BONUS = 150;
 export const REFERRALS_PER_BONUS = 3;
-export const WITHDRAWAL_LOCK_DAYS = 90;
-
 function nowIso() {
   return new Date().toISOString();
 }
@@ -18,12 +16,6 @@ function normalizeCode(value: string) {
 function ownCode(uid: string) {
   const fingerprint = createHash("sha256").update(uid).digest("hex").slice(0, 10);
   return `EC${fingerprint.toUpperCase()}`;
-}
-
-export function withdrawalLockUntil(activatedAt: string) {
-  const date = new Date(activatedAt);
-  date.setUTCDate(date.getUTCDate() + WITHDRAWAL_LOCK_DAYS);
-  return date.toISOString();
 }
 
 export async function ensureReferralProfile(input: {
@@ -73,9 +65,6 @@ export async function ensureReferralProfile(input: {
       patch.aderiuIndicacao = true;
       patch.referralCampaignJoinedAt =
         user.referralCampaignJoinedAt || nowIso();
-      if (user.activatedAt && !user.withdrawalLockedUntil) {
-        patch.withdrawalLockedUntil = withdrawalLockUntil(String(user.activatedAt));
-      }
     }
 
     if (usedCode && !referralSnap.exists) {

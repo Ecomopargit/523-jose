@@ -97,8 +97,7 @@ export default function IndicacoesPage() {
         <Gift className="w-4 h-4 text-green-700 shrink-0" />
         <p className="text-[12.5px] text-ink-soft">
           Cada cadastro pelo seu código entra no contador. A cada 3 parceiros que ativarem o
-          cadastro, você recebe R$ 150,00. Ao aderir, seus saques têm carência de 90 dias após
-          sua ativação.
+          cadastro, você recebe R$ 150,00.
         </p>
       </div>
 

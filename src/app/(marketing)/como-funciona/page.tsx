@@ -163,16 +163,6 @@ export default function ComoFuncionaPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-start space-x-4 p-4 bg-yellow-50 rounded-xl">
-                  <AlertCircle className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <h4 className="font-bold text-brand">Bloqueio de 90 Dias</h4>
-                    <p className="text-gray-600 text-sm">
-                      Associados participantes da campanha de indicação têm bloqueio de saque 
-                      por 90 dias após ativação da campanha.
-                    </p>
-                  </div>
-                </div>
                 <div className="flex items-start space-x-4 p-4 bg-blue-50 rounded-xl">
                   <CheckCircle className="w-6 h-6 text-brand flex-shrink-0 mt-0.5" />
                   <div>

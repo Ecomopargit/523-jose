@@ -58,16 +58,6 @@ export async function POST(request: NextRequest) {
       }
       const member = userSnap.data()!;
 
-      const lockedUntil = member.withdrawalLockedUntil
-        ? new Date(String(member.withdrawalLockedUntil))
-        : null;
-      if (member.aderiuIndicacao && lockedUntil && lockedUntil.getTime() > Date.now()) {
-        throw new WithdrawalError(
-          `Sua campanha possui carência de 90 dias. Saques serão liberados em ${lockedUntil.toLocaleDateString("pt-BR")}.`,
-          403,
-        );
-      }
-
       const grossCents = Math.round(
         (Number(member.saldoDisponivel || 0) + Number(member.saldoBonus || 0)) * 100,
       );

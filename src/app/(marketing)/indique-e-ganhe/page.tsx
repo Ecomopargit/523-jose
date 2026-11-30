@@ -123,34 +123,6 @@ export default function IndiqueEGanhePage() {
                 </div>
               </div>
             </div>
-
-            {/* Aviso Importante */}
-            <div className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-3xl p-8 border-2 border-yellow-200">
-              <div className="flex items-center space-x-3 mb-6">
-                <AlertTriangle className="w-8 h-8 text-yellow-600" />
-                <h3 className="text-2xl font-bold text-yellow-800">Importante</h3>
-              </div>
-              <div className="space-y-4 text-yellow-900">
-                <p className="font-semibold">
-                  Ao aderir à campanha de indicação, o associado fica sujeito 
-                  a um período de carência para saques.
-                </p>
-                <div className="bg-white/50 rounded-xl p-6">
-                  <div className="flex items-center space-x-3 mb-3">
-                    <Clock className="w-6 h-6 text-yellow-600" />
-                    <span className="font-bold">Bloqueio de Saque: 90 dias</span>
-                  </div>
-                  <p className="text-sm">
-                    O associado só poderá solicitar saque após 90 dias da
-                    ativação do próprio cadastro.
-                  </p>
-                </div>
-                <p className="text-sm">
-                  Este período de carência é necessário para garantir a 
-                  sustentabilidade do programa e evitar fraudes.
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       </section>

@@ -8,7 +8,7 @@ const faq = [
   },
   {
     q: "Quando posso solicitar um saque?",
-    a: "A reserva fica disponível conforme as regras da associação. Quem adere à campanha Indique e Ganhe só pode solicitar saque após 90 dias contados da ativação do cadastro.",
+    a: "Com o cadastro ativo, você pode solicitar o saque do seu saldo disponível a qualquer momento, a partir de R$ 10,00, mediante análise e aprovação.",
   },
   {
     q: "Como funciona o Indique e Ganhe?",

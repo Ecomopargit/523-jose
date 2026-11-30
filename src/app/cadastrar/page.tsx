@@ -689,8 +689,7 @@ export default function CadastrarPage() {
                   />
                   <span className="text-[13px] text-ink-soft leading-relaxed">
                     <strong className="text-ink font-semibold">Indique e ganhe</strong> — R$ 150 a
-                    cada 3 parceiros que ativarem o cadastro. Ao aderir, os saques ficam em
-                    carência por 90 dias após a ativação.
+                    cada 3 parceiros que ativarem o cadastro.
                   </span>
                 </label>
 
@@ -711,13 +710,6 @@ export default function CadastrarPage() {
                           Código preenchido pelo link de indicação.
                         </p>
                       ) : null}
-                    </div>
-                    <div className="note-inline !mb-0 !bg-amber-50 !border-amber-100">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <p className="text-[12.5px] text-ink-soft">
-                        Ao aderir à campanha, qualquer solicitação de saque fica bloqueada por
-                        90 dias contados da ativação do cadastro.
-                      </p>
                     </div>
                   </>
                 )}

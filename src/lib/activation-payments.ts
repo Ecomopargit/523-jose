@@ -23,10 +23,7 @@ import {
   coverageEndsAt,
   extendActiveUntil,
 } from "@/lib/member-status";
-import {
-  activateReferralForMember,
-  withdrawalLockUntil,
-} from "@/lib/referrals";
+import { activateReferralForMember } from "@/lib/referrals";
 
 function nowIso() {
   return new Date().toISOString();
@@ -194,9 +191,6 @@ export async function applyApprovedActivation(payment: ActivationPayment) {
 
     const stamp = nowIso();
     const member = userSnap.data() || {};
-    const lockedUntil = member.aderiuIndicacao
-      ? withdrawalLockUntil(stamp)
-      : null;
     const days = coverageDaysFromAmount(payment.amount);
     const activeUntil = extendActiveUntil(
       coverageEndsAt({
@@ -227,7 +221,6 @@ export async function applyApprovedActivation(payment: ActivationPayment) {
         activatedAt: stamp,
         lastDepositAt: stamp,
         activeUntil,
-        withdrawalLockedUntil: lockedUntil,
         activationPaymentId: payment.id,
         activationMpPaymentId: payment.mpPaymentId,
         saldoDisponivel: FieldValue.increment(payment.reserveAmount),

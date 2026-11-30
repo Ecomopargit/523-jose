@@ -170,8 +170,7 @@ export default function ReserveSimulator() {
             <div className="mt-6 flex items-start gap-2 text-xs text-white/60">
               <Wallet className="w-4 h-4 shrink-0 mt-0.5" />
               <p>
-                Simulação informativa. Saques seguem as regras da associação e, na campanha de
-                indicação, a carência de 90 dias após a ativação.
+                Simulação informativa. Saques seguem as regras da associação.
               </p>
             </div>
 
