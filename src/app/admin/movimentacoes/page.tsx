@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Clock3,
+  FileSpreadsheet,
   Gift,
   LoaderCircle,
   ReceiptText,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 
 import AdminShell from "@/components/AdminShell";
+import { csvDate, downloadCsv } from "@/lib/csv";
 import { brl } from "@/lib/dashboard-meta";
 import { fetchMovements } from "@/lib/movements-client";
 import {
@@ -87,6 +89,7 @@ function MovementsContent() {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<KindFilter>("todos");
   const [status, setStatus] = useState<StatusFilter>("todos");
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -106,19 +109,50 @@ function MovementsContent() {
     };
   }, [memberFilter]);
 
-  const items = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return (data?.items ?? []).filter((item) => {
-      if (kind !== "todos" && item.kind !== kind) return false;
-      if (status !== "todos" && item.status !== status) return false;
-      if (!term) return true;
-      return (
-        item.memberName.toLowerCase().includes(term) ||
-        item.memberEmail.toLowerCase().includes(term) ||
-        item.detail.toLowerCase().includes(term)
+  const applyFilters = useCallback(
+    (list: Movement[]) => {
+      const term = search.trim().toLowerCase();
+      return list.filter((item) => {
+        if (kind !== "todos" && item.kind !== kind) return false;
+        if (status !== "todos" && item.status !== status) return false;
+        if (!term) return true;
+        return (
+          item.memberName.toLowerCase().includes(term) ||
+          item.memberEmail.toLowerCase().includes(term) ||
+          item.detail.toLowerCase().includes(term)
+        );
+      });
+    },
+    [kind, search, status],
+  );
+  const items = useMemo(() => applyFilters(data?.items ?? []), [applyFilters, data]);
+
+  async function exportSheet() {
+    setExporting(true);
+    try {
+      // Busca o máximo disponível (a tela mostra só as mais recentes) e aplica os mesmos filtros.
+      const full = memberFilter ? data : await fetchMovements({ all: true, limit: 1000 });
+      const rows = applyFilters(full?.items ?? []).map((item) => [
+        csvDate(item.date),
+        item.memberName,
+        item.memberEmail,
+        MOVEMENT_KIND_LABEL[item.kind],
+        item.direction === "saida" ? "Saída" : "Entrada",
+        item.amount,
+        item.statusLabel,
+        item.detail,
+      ]);
+      downloadCsv(
+        `movimentacoes-${new Date().toISOString().slice(0, 10)}.csv`,
+        ["Data", "Associado", "E-mail", "Tipo", "Sentido", "Valor (R$)", "Status", "Detalhe"],
+        rows,
       );
-    });
-  }, [data, kind, search, status]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível exportar.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const summary = data?.summary;
   const memberName = memberFilter ? data?.items[0]?.memberName : "";
@@ -176,6 +210,10 @@ function MovementsContent() {
             </label>
             <Chips options={KIND_OPTIONS} value={kind} onChange={setKind} />
             <Chips options={STATUS_OPTIONS} value={status} onChange={setStatus} />
+            <button type="button" disabled={!data || exporting} onClick={() => void exportSheet()} className="btn-outline btn-md whitespace-nowrap">
+              {exporting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+              Exportar planilha
+            </button>
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import type { MemberLocation } from "@/lib/location-types";
+import type { RiskAssessment } from "@/lib/risk-types";
 
 /** Tipos e regras do crédito (sem dependências de servidor, usável no navegador). */
 
@@ -91,6 +92,8 @@ export type CreditListResponse = {
   items: CreditRequest[];
   eligibility?: CreditEligibility;
   member?: CreditMemberSnapshot;
+  /** Análise de risco do cadastro (só para o admin). */
+  risk?: RiskAssessment;
 };
 
 export type CreditAction = "aprovar" | "recusar" | "liberar";

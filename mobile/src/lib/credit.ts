@@ -64,10 +64,22 @@ export type CreditMemberSnapshot = {
   location?: MemberLocation | null;
 };
 
+export type RiskFlag = { code: string; severity: "info" | "warn" | "high"; message: string };
+
+/** Análise automática do cadastro (só para o admin). */
+export type RiskAssessment = {
+  level: "baixo" | "medio" | "alto";
+  score: number;
+  flags: RiskFlag[];
+  cityDistanceKm: number | null;
+  geocodePending: boolean;
+};
+
 export type CreditListResponse = {
   items: CreditRequest[];
   eligibility?: CreditEligibility;
   member?: CreditMemberSnapshot;
+  risk?: RiskAssessment;
 };
 
 /** Próprios pedidos (associado) ou, para admin, `all` / `memberId`. */

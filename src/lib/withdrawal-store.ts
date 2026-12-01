@@ -107,6 +107,31 @@ export async function requestWithdrawal(input: {
   }
 }
 
+/** Quem decidiu (gravado junto da mudança de status; o servidor confirma depois). */
+function actorFields() {
+  const user = auth.currentUser;
+  return {
+    decidedAt: serverTimestamp(),
+    decidedBy: user?.uid ?? "",
+    decidedByName: user?.displayName || user?.email || "Administrador",
+  };
+}
+
+/** Avisa o servidor: registra no histórico e notifica o associado. Falha aqui não desfaz a mudança. */
+async function reportDecision(ids: string[]) {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token || !ids.length) return;
+    await fetch("/api/admin/withdrawals/decided", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+  } catch {
+    // o cron reenvia o aviso em até 5 minutos
+  }
+}
+
 export async function updateWithdrawalStatus(
   withdrawal: Withdrawal,
   nextStatus: WithdrawalStatus,
@@ -156,6 +181,7 @@ export async function updateWithdrawalsBatch(
             status: nextStatus,
             adminNote: adminNote.trim(),
             updatedAt: serverTimestamp(),
+            ...actorFields(),
           });
         });
       });
@@ -166,10 +192,12 @@ export async function updateWithdrawalsBatch(
             status: nextStatus,
             adminNote: adminNote.trim(),
             updatedAt: serverTimestamp(),
+            ...actorFields(),
           }),
         ),
       );
     }
+    await reportDecision(pending.map((item) => item.id));
     return { ok: true as const };
   } catch (error) {
     return {

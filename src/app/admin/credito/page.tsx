@@ -14,6 +14,8 @@ import {
   type CreditStatus,
 } from "@/lib/credit-types";
 import LocationMap from "@/components/LocationMap";
+import RiskPanel from "@/components/RiskPanel";
+import type { RiskAssessment } from "@/lib/risk-types";
 import { brl } from "@/lib/dashboard-meta";
 import { fetchDocuments } from "@/lib/documents-client";
 import { DOCUMENT_TYPES, type MemberDocument } from "@/lib/documents-types";
@@ -187,6 +189,7 @@ type Detail = {
   member?: CreditMemberSnapshot;
   eligibility?: CreditEligibility;
   credits: CreditRequest[];
+  risk?: RiskAssessment;
   movements: MovementsResponse | null;
 };
 
@@ -227,7 +230,7 @@ function CreditDrawer({
     Promise.all([fetchCredits({ memberId: item.memberId }), fetchMovements({ memberId: item.memberId })])
       .then(([credits, movements]) => {
         if (!active) return;
-        setDetail({ member: credits.member, eligibility: credits.eligibility, credits: credits.items, movements });
+        setDetail({ member: credits.member, eligibility: credits.eligibility, credits: credits.items, risk: credits.risk, movements });
       })
       .catch((err) => {
         if (active) setDetailError(err instanceof Error ? err.message : "Não foi possível carregar o histórico.");
@@ -318,6 +321,13 @@ function CreditDrawer({
               </div>
             )}
           </section>
+
+          {detail?.risk ? (
+            <section>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-green-600">Verificação do cadastro</p>
+              <RiskPanel risk={detail.risk} />
+            </section>
+          ) : null}
 
           <section>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-green-600">Localização do associado</p>

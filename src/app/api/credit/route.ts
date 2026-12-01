@@ -17,6 +17,7 @@ import {
 import { listDocumentTypes } from "@/lib/documents";
 import { parseLocation } from "@/lib/location-types";
 import { adminDb } from "@/lib/firebase-admin";
+import { assessMember } from "@/lib/risk";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -72,10 +73,18 @@ export async function GET(request: NextRequest) {
     if (!userSnap.exists) throw new CreditError("Associado não encontrado.", 404);
 
     const open = items.find((item) => isOpenStatus(item.status));
+    const isAdminView = memberId !== authUser.uid;
+    const risk = isAdminView
+      ? await assessMember(memberId, userSnap.data()!, {
+          documentTypes,
+          requestLocation: (open ?? items[0])?.location ?? null,
+        }).catch(() => undefined)
+      : undefined;
     const response: CreditListResponse = {
       items,
       eligibility: computeEligibility(userSnap.data()!, open?.id ?? null, documentTypes),
-      member: memberId === authUser.uid ? undefined : memberSnapshot(memberId, userSnap.data()!),
+      member: isAdminView ? memberSnapshot(memberId, userSnap.data()!) : undefined,
+      risk,
     };
     return NextResponse.json(response);
   } catch (error) {

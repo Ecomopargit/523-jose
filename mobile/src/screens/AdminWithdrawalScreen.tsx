@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { db } from "../lib/firebase";
+import { call } from "../lib/api";
+import { auth, db } from "../lib/firebase";
 import { colors, fonts, shadow } from "../theme";
 import type { RootStackParamList } from "../types";
 
@@ -76,6 +77,8 @@ export function AdminWithdrawalScreen({ navigation, route }: Props) {
 
   async function change(nextStatus: "processando" | "pago" | "rejeitado") {
     if (!item || busy || !openItems.length) return;
+    const user = auth.currentUser;
+    const actor = { decidedAt: serverTimestamp(), decidedBy: user?.uid ?? "", decidedByName: user?.displayName || user?.email || "Administrador" };
     setBusy(true);
     try {
       if (nextStatus === "pago") {
@@ -95,11 +98,13 @@ export function AdminWithdrawalScreen({ navigation, route }: Props) {
             saldoBonus: bonus - (amount - debitAvailable),
             updatedAt: serverTimestamp(),
           });
-          payable.forEach((snapshot) => transaction.update(snapshot.ref, { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp() }));
+          payable.forEach((snapshot) => transaction.update(snapshot.ref, { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp(), ...actor }));
         });
       } else {
-        await Promise.all(openItems.map((entry) => updateDoc(doc(db, "withdrawals", entry.id), { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp() })));
+        await Promise.all(openItems.map((entry) => updateDoc(doc(db, "withdrawals", entry.id), { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp(), ...actor })));
       }
+      // Registra quem decidiu e avisa o associado (push/e-mail). O servidor reenvia sozinho se isto falhar.
+      void call("/api/admin/withdrawals/decided", { method: "POST", body: JSON.stringify({ ids: openItems.map((entry) => entry.id) }) }, "").catch(() => undefined);
     } catch (error) {
       Alert.alert("Não foi possível concluir", error instanceof Error ? error.message : "Tente novamente.");
     } finally { setBusy(false); }

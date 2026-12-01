@@ -15,6 +15,7 @@ import {
   type CreditEligibility,
   type CreditMemberSnapshot,
   type CreditRequest,
+  type RiskAssessment,
   type CreditStatus,
 } from "../lib/credit";
 import { DOCUMENT_TYPES, fetchDocuments, type MemberDocument } from "../lib/documents";
@@ -154,6 +155,7 @@ type Detail = {
   member?: CreditMemberSnapshot;
   eligibility?: CreditEligibility;
   credits: CreditRequest[];
+  risk?: RiskAssessment;
   movements: MovementsResponse;
 };
 
@@ -194,7 +196,7 @@ function CreditDetail({
     let active = true;
     Promise.all([fetchCredits({ memberId: item.memberId }), fetchMovements({ memberId: item.memberId })])
       .then(([credits, movements]) => {
-        if (active) setDetail({ member: credits.member, eligibility: credits.eligibility, credits: credits.items, movements });
+        if (active) setDetail({ member: credits.member, eligibility: credits.eligibility, credits: credits.items, risk: credits.risk, movements });
       })
       .catch((err) => {
         if (active) setDetailError(err instanceof Error ? err.message : "Não foi possível carregar o histórico.");
@@ -265,6 +267,26 @@ function CreditDetail({
         </View>
         {item.decidedAt ? (
           <Text style={styles.decided}>Última decisão em {dateTime(item.decidedAt)}{item.decidedByName ? ` por ${item.decidedByName}` : ""}{item.adminNote ? ` — “${item.adminNote}”` : ""}</Text>
+        ) : null}
+
+        {detail?.risk ? (
+          <>
+            <Text style={styles.sectionTitle}>Verificação do cadastro</Text>
+            <View style={styles.warn}>
+              <Feather color={detail.risk.level === "alto" ? colors.danger : detail.risk.level === "medio" ? colors.amber600 : colors.green700} name={detail.risk.level === "baixo" ? "check-circle" : "alert-triangle"} size={15} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.warnText}>
+                  {detail.risk.level === "alto" ? "Risco alto" : detail.risk.level === "medio" ? "Atenção" : "Risco baixo"}
+                  {detail.risk.cityDistanceKm !== null ? ` · ${detail.risk.cityDistanceKm} km do centro da cidade informada` : ""}
+                </Text>
+                {detail.risk.flags.length === 0 ? (
+                  <Text style={styles.warnText}>Nenhum sinal de alerta nas verificações automáticas.</Text>
+                ) : (
+                  detail.risk.flags.map((flag) => <Text key={`${flag.code}-${flag.message}`} style={styles.warnText}>• {flag.message}</Text>)
+                )}
+              </View>
+            </View>
+          </>
         ) : null}
 
         <Text style={styles.sectionTitle}>Localização do associado</Text>

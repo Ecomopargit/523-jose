@@ -4,7 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { AuthError, requireAdminUser } from "@/lib/api-auth";
 import { creditFromDoc } from "@/lib/credit";
 import type { CreditAction, CreditStatus } from "@/lib/credit-types";
+import { writeAudit } from "@/lib/audit";
 import { adminDb } from "@/lib/firebase-admin";
+import { creditNotice, notifyMember } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -71,7 +73,28 @@ export async function PATCH(
     });
 
     const updated = await ref.get();
-    return NextResponse.json({ ok: true, item: creditFromDoc(updated) });
+    const item = creditFromDoc(updated);
+
+    // Histórico de quem decidiu + aviso ao associado. Falha aqui não desfaz a decisão.
+    try {
+      await writeAudit({
+        type: "credito",
+        refId: id,
+        memberId: item.memberId,
+        memberName: item.memberName,
+        value: item.value,
+        action,
+        adminId: authUser.uid,
+        adminName: String(adminMember?.nome || authUser.email || "Administrador"),
+        note: item.adminNote,
+      });
+      const result = await notifyMember(item.memberId, creditNotice(action, { id, value: item.value, adminNote: item.adminNote }));
+      if (result.errors.length) console.warn("notify credit", id, result.errors);
+    } catch (error) {
+      console.error("credit audit/notify", id, error);
+    }
+
+    return NextResponse.json({ ok: true, item });
   } catch (error) {
     if (error instanceof CreditError || error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
