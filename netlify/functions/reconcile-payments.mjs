@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
  * recentes e credita o que o webhook não entregou. Só roda no deploy de produção.
  */
 export default async () => {
-  const base = (process.env.URL || process.env.NEXT_PUBLIC_SITE_URL || "https://ecomopar-523.netlify.app").replace(/\/$/, "");
+  const base = (process.env.URL || process.env.NEXT_PUBLIC_SITE_URL || "https://ecomopar.netlify.app").replace(/\/$/, "");
   const token = (process.env.MERCADOPAGO_ACCESS_TOKEN || "").trim();
   // Mesma regra de src/lib/payment-reconcile.ts (cronSecret).
   const secret = (process.env.CRON_SECRET || "").trim() || (token ? createHash("sha256").update(`reconcile:${token}`).digest("hex") : "");

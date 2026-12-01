@@ -1,7 +1,7 @@
 import { auth } from "./firebase";
 
 export type RecurringPayment = { id: string; amount: number; days: number; totalAmount: number; status: "pending" | "authorized" | "paused" | "cancelled"; checkoutUrl: string; startDate: string; endDate: string; createdAt: string };
-const apiBase = () => (process.env.EXPO_PUBLIC_API_URL || "https://ecomopar-523.netlify.app").replace(/\/$/, "");
+const apiBase = () => (process.env.EXPO_PUBLIC_API_URL || "https://ecomopar.netlify.app").replace(/\/$/, "");
 async function headers() { const user = auth.currentUser; if (!user) throw new Error("Faça login para continuar."); return { Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" }; }
 async function parse(response: Response) {
   const data = await response.json().catch(() => ({})) as { payment?: RecurringPayment; payments?: RecurringPayment[]; error?: string };
