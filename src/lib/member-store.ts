@@ -23,8 +23,29 @@ import {
 import { auth, db } from "@/lib/firebase";
 import { listAllActivationPayments } from "@/lib/activation-store";
 import { effectiveMemberStatus } from "@/lib/member-status";
+import { cpfDigits, formatCpf, isValidCpf } from "@/lib/cpf";
 import { validateFullName } from "@/lib/full-name";
 import { isValidCoordinates, parseLocation, type MemberLocation } from "@/lib/location-types";
+
+/** Confere no servidor se o CPF já existe (ignora máscara). */
+async function ensureCpfAvailable(cpf: string) {
+  const digits = cpfDigits(cpf);
+  if (!isValidCpf(digits)) return { ok: false as const, error: "CPF inválido. Confira os 11 dígitos." };
+  const user = auth.currentUser;
+  const response = await fetch("/api/cpf/check", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(user ? { Authorization: `Bearer ${await user.getIdToken()}` } : null),
+    },
+    body: JSON.stringify({ cpf: digits }),
+  });
+  const data = (await response.json().catch(() => ({}))) as { available?: boolean; error?: string; cpf?: string };
+  if (!response.ok || data.available === false) {
+    return { ok: false as const, error: data.error || "Este CPF já está cadastrado." };
+  }
+  return { ok: true as const, digits, formatted: data.cpf || formatCpf(digits) };
+}
 
 export type MemberStatus = "pendente" | "ativo" | "inadimplente" | "bloqueado";
 export type UserRole = "member" | "admin";
@@ -250,6 +271,8 @@ export async function registerMember(
   if (!input.location || !isValidCoordinates(input.location.latitude, input.location.longitude)) {
     return { ok: false, error: "Compartilhe sua localização para concluir o cadastro." };
   }
+  const cpfCheck = await ensureCpfAvailable(input.cpf);
+  if (!cpfCheck.ok) return { ok: false, error: cpfCheck.error };
 
   try {
     const cred = await createUserWithEmailAndPassword(auth, email, input.password);
@@ -257,7 +280,8 @@ export async function registerMember(
 
     const profile = {
       nome: input.nome.trim(),
-      cpf: input.cpf.trim(),
+      cpf: cpfCheck.formatted,
+      cpfDigits: cpfCheck.digits,
       telefone: input.telefone.trim(),
       email,
       dataNascimento: input.dataNascimento,
@@ -458,11 +482,14 @@ export async function updateMemberSelf(
   if (!user) return { ok: false, error: "Sessão expirada. Entre novamente." };
   const nameError = validateFullName(patch.nome);
   if (nameError) return { ok: false, error: nameError };
+  const cpfCheck = await ensureCpfAvailable(patch.cpf);
+  if (!cpfCheck.ok) return { ok: false, error: cpfCheck.error };
 
   try {
     const clean = {
       nome: patch.nome.trim(),
-      cpf: patch.cpf.trim(),
+      cpf: cpfCheck.formatted,
+      cpfDigits: cpfCheck.digits,
       telefone: patch.telefone.trim(),
       dataNascimento: patch.dataNascimento,
       endereco: patch.endereco.trim(),

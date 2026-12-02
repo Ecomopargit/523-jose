@@ -140,6 +140,32 @@ export async function updateWithdrawalStatus(
   return updateWithdrawalsBatch([withdrawal], nextStatus, adminNote);
 }
 
+/** Reabre saques rejeitados para o admin poder processar/pagar de novo. */
+export async function reopenWithdrawals(withdrawals: Withdrawal[], adminNote = "") {
+  const rejected = withdrawals.filter((item) => item.status === "rejeitado");
+  if (!rejected.length) return { ok: false as const, error: "Não há saque rejeitado para reabrir." };
+  try {
+    await Promise.all(
+      rejected.map((item) =>
+        updateDoc(doc(db, "withdrawals", item.id), {
+          status: "solicitado",
+          adminNote: adminNote.trim() || item.adminNote || "Reaberto pelo administrador.",
+          updatedAt: serverTimestamp(),
+          auditedStatus: "",
+          notifiedStatus: "",
+          ...actorFields(),
+        }),
+      ),
+    );
+    return { ok: true as const };
+  } catch (error) {
+    return {
+      ok: false as const,
+      error: error instanceof Error ? error.message : "Não foi possível reabrir o saque.",
+    };
+  }
+}
+
 export async function updateWithdrawalsBatch(
   withdrawals: Withdrawal[],
   nextStatus: WithdrawalStatus,

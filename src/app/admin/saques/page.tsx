@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { brl } from "@/lib/dashboard-meta";
 import {
+  reopenWithdrawals,
   subscribeWithdrawals,
   updateWithdrawalsBatch,
   type Withdrawal,
@@ -16,6 +17,7 @@ import {
   Clock3,
   Copy,
   LoaderCircle,
+  RotateCcw,
   Search,
   ShieldCheck,
   X,
@@ -91,7 +93,8 @@ function groupWithdrawals(items: Withdrawal[], status: WithdrawalStatus | "todos
     pixKeys: item.pixKey ? [item.pixKey] : [],
     value: item.value,
     status: item.status,
-    requestedAt: item.requestedAt,
+    // Pago: mostra a data do pagamento. Demais: data da solicitação.
+    requestedAt: item.status === "pago" && item.updatedAt ? item.updatedAt : item.requestedAt,
     count: 1,
     items: [item],
   }));
@@ -201,7 +204,7 @@ export default function SaquesPage() {
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px]">
-              <thead className="admin-table-head"><tr>{["Associado", "Valor", "Chave PIX", "Último pedido", "Status", ""].map((label) => <th key={label || "action"}>{label}</th>)}</tr></thead>
+              <thead className="admin-table-head"><tr>{["Associado", "Valor", "Chave PIX", "Data", "Status", ""].map((label) => <th key={label || "action"}>{label}</th>)}</tr></thead>
               <tbody className="divide-y divide-line-soft">
                 {filtered.map((item) => (
                   <tr key={item.key} className="admin-table-row" onClick={() => setSelectedKey(item.key)}>
@@ -232,14 +235,25 @@ function WithdrawalDrawer({ item, onClose }: { item: WithdrawalGroup; onClose: (
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const openItems = item.items.filter(isOpen);
+  const rejectedItems = item.items.filter((entry) => entry.status === "rejeitado");
   const canProcess = openItems.some((entry) => entry.status === "solicitado");
   const canPay = openItems.length > 0 && openItems.every((entry) => entry.status === "processando");
   const canReject = openItems.length > 0;
+  const canReopen = rejectedItems.length > 0 && openItems.length === 0;
 
   async function changeStatus(next: WithdrawalStatus) {
     setBusy(true);
     setFeedback("");
     const result = await updateWithdrawalsBatch(openItems.length ? openItems : item.items, next, note);
+    setBusy(false);
+    if (!result.ok) return setFeedback(result.error);
+    onClose();
+  }
+
+  async function reopen() {
+    setBusy(true);
+    setFeedback("");
+    const result = await reopenWithdrawals(rejectedItems, note);
     setBusy(false);
     if (!result.ok) return setFeedback(result.error);
     onClose();
@@ -290,7 +304,18 @@ function WithdrawalDrawer({ item, onClose }: { item: WithdrawalGroup; onClose: (
             {canProcess ? <button disabled={busy} type="button" onClick={() => void changeStatus("processando")} className="btn-primary btn-md w-full"><ShieldCheck className="h-4 w-4" />Iniciar processamento de todos</button> : null}
             {canPay ? <button disabled={busy} type="button" onClick={() => void changeStatus("pago")} className="btn-primary btn-md w-full"><Check className="h-4 w-4" />Confirmar PIX de {brl(item.value)}</button> : null}
             {canReject ? <button disabled={busy} type="button" onClick={() => void changeStatus("rejeitado")} className="btn-outline btn-md w-full !text-brick-600"><XCircle className="h-4 w-4" />Rejeitar todos os pedidos</button> : null}
+            {canReopen ? (
+              <button disabled={busy} type="button" onClick={() => void reopen()} className="btn-primary btn-md w-full">
+                <RotateCcw className="h-4 w-4" />
+                Reabrir e permitir o saque
+              </button>
+            ) : null}
           </div>
+          {canReopen ? (
+            <p className="text-[11px] text-ink-faint">
+              Isso volta o pedido para análise. Depois você pode iniciar o processamento e confirmar o PIX.
+            </p>
+          ) : null}
         </div>
       </aside>
     </div>

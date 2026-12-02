@@ -106,6 +106,12 @@ function withdrawalMovement(doc: Doc): Movement {
   const parts: string[] = [];
   if (data.pixKey) parts.push(`PIX ${String(data.pixKey)}`);
   if (data.status === "rejeitado" && data.adminNote) parts.push(`Motivo: ${String(data.adminNote)}`);
+  const status = String(data.status ?? "solicitado");
+  // Saque pago: data do pagamento. Pedido em aberto: data da solicitação.
+  const date =
+    status === "pago"
+      ? toIso(data.updatedAt) || toIso(data.decidedAt) || toIso(data.requestedAt)
+      : toIso(data.requestedAt);
   return {
     id: `saque:${doc.id}`,
     kind: "saque",
@@ -115,7 +121,7 @@ function withdrawalMovement(doc: Doc): Movement {
     statusLabel: mapped.label,
     title: "Saque via PIX",
     detail: parts.join(" · "),
-    date: toIso(data.requestedAt),
+    date,
     memberId: String(data.memberId ?? ""),
     memberName: String(data.memberName ?? ""),
     memberEmail: "",
@@ -212,6 +218,7 @@ export async function listMovements(options: {
     memberId ? db.collection("users").doc(memberId).get() : Promise.resolve(null),
   ]);
 
+  const paymentKinds = new Set(["ativacao", "deposito", "recorrencia"]);
   const all: Movement[] = [
     ...activations.map((doc) => pixMovement("ativacao", "Ativação via PIX", doc)),
     ...deposits.map((doc) => pixMovement("deposito", "Depósito via PIX", doc)),
@@ -220,7 +227,8 @@ export async function listMovements(options: {
     ...bonuses.map(bonusMovement),
     ...credits.map(creditMovement),
   ]
-    .filter((item) => item.date)
+    // Só o concretizado: esconde PIX cancelado/expirado/recusado (gerou e não pagou).
+    .filter((item) => item.date && !(paymentKinds.has(item.kind) && item.status === "recusado"))
     .sort((a, b) => b.date.localeCompare(a.date));
 
   const items = await attachMembers(all.slice(0, memberId ? 1000 : limit * 2));

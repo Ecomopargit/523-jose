@@ -95,10 +95,12 @@ export default function AssociadosPage() {
       if (filtroStatus !== "todos" && m.status !== filtroStatus) return false;
       if (!busca.trim()) return true;
       const q = busca.toLowerCase();
+      const qDigits = busca.replace(/\D/g, "");
       return (
         m.nome.toLowerCase().includes(q) ||
         m.email.toLowerCase().includes(q) ||
         m.cpf.includes(q) ||
+        (qDigits.length >= 3 && m.cpf.replace(/\D/g, "").includes(qDigits)) ||
         m.telefone.includes(q) ||
         m.placa?.toLowerCase().includes(q)
       );

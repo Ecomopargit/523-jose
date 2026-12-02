@@ -12,11 +12,32 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc, type Timestamp } from "firebase/firestore";
 
 import { auth, db } from "./firebase";
+import { apiBase } from "./api";
+import { formatCpf, isValidCpf } from "../features/intake/format";
 import { uploadProfilePhoto as uploadProfilePhotoToStorage } from "./profile-photo";
 import type { MemberProfile } from "../types";
 import { ensureReferralProfile } from "./referrals";
 import { validateFullName } from "./full-name";
 import { isValidCoordinates, parseLocation, type MemberLocation } from "./location";
+
+/** Confere no servidor se o CPF já existe (com ou sem pontuação). */
+async function ensureCpfAvailable(cpf: string) {
+  const digits = cpf.replace(/\D/g, "");
+  if (!isValidCpf(digits)) return { ok: false as const, error: "CPF inválido. Confira os 11 dígitos." };
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const user = auth.currentUser;
+  if (user) headers.Authorization = `Bearer ${await user.getIdToken()}`;
+  const response = await fetch(`${apiBase()}/api/cpf/check`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ cpf: digits }),
+  });
+  const data = (await response.json().catch(() => ({}))) as { available?: boolean; error?: string; cpf?: string };
+  if (!response.ok || data.available === false) {
+    return { ok: false as const, error: data.error || "Este CPF já está cadastrado." };
+  }
+  return { ok: true as const, digits, formatted: data.cpf || formatCpf(digits) };
+}
 
 function messageFor(code = "") {
   const messages: Record<string, string> = {
@@ -187,6 +208,8 @@ export async function register(input: Registration) {
     return { ok: false as const, error: "Compartilhe sua localização para concluir o cadastro." };
   }
   try {
+    const cpfCheck = await ensureCpfAvailable(input.cpf);
+    if (!cpfCheck.ok) return { ok: false as const, error: cpfCheck.error };
     const email = input.email.trim().toLowerCase();
     const credential = await createUserWithEmailAndPassword(auth, email, input.password);
     await updateProfile(credential.user, { displayName: input.nome.trim() });
@@ -194,7 +217,8 @@ export async function register(input: Registration) {
     await setDoc(doc(db, "users", credential.user.uid), {
       nome: input.nome.trim(),
       email,
-      cpf: input.cpf.replace(/\D/g, ""),
+      cpf: cpfCheck.formatted,
+      cpfDigits: cpfCheck.digits,
       telefone: input.telefone.trim(),
       dataNascimento: (input.dataNascimento ?? "").trim(),
       endereco: (input.endereco ?? "").trim(),
@@ -266,10 +290,13 @@ export async function updateMemberProfile(input: MemberProfileUpdate) {
   if (!user) return { ok: false as const, error: "Sessão expirada. Entre novamente." };
   const nameError = validateFullName(input.nome);
   if (nameError) return { ok: false as const, error: nameError };
+  const cpfCheck = await ensureCpfAvailable(input.cpf);
+  if (!cpfCheck.ok) return { ok: false as const, error: cpfCheck.error };
   try {
     const clean = {
       nome: input.nome.trim(),
-      cpf: input.cpf.trim(),
+      cpf: cpfCheck.formatted,
+      cpfDigits: cpfCheck.digits,
       telefone: input.telefone.trim(),
       dataNascimento: input.dataNascimento.trim(),
       endereco: input.endereco.trim(),

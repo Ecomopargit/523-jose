@@ -112,21 +112,27 @@ type AssessOptions = {
 async function duplicateFlags(memberId: string, member: DocumentData, point: GeoPoint | null) {
   const flags: RiskFlag[] = [];
   const users = adminDb.collection("users");
-  const queries: Array<Promise<FirebaseFirestore.QuerySnapshot>> = [];
   const cpf = String(member.cpf ?? "").replace(/\D/g, "");
   const phone = String(member.telefone ?? "").replace(/\D/g, "");
-  queries.push(cpf ? users.where("cpf", "==", member.cpf).limit(5).get() : Promise.resolve(null as never));
-  queries.push(phone ? users.where("telefone", "==", member.telefone).limit(5).get() : Promise.resolve(null as never));
-  queries.push(
+  const formatted = cpf.length === 11 ? `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}` : "";
+
+  const [cpfSnaps, byPhone, byLat] = await Promise.all([
+    cpf
+      ? Promise.all([
+          users.where("cpfDigits", "==", cpf).limit(5).get(),
+          users.where("cpf", "==", cpf).limit(5).get(),
+          formatted ? users.where("cpf", "==", formatted).limit(5).get() : Promise.resolve(null),
+        ])
+      : Promise.resolve([] as Array<FirebaseFirestore.QuerySnapshot | null>),
+    phone ? users.where("telefone", "==", member.telefone).limit(5).get() : Promise.resolve(null),
     point
       ? users
           .where("location.latitude", ">=", point.latitude - 0.0005)
           .where("location.latitude", "<=", point.latitude + 0.0005)
           .limit(50)
           .get()
-      : Promise.resolve(null as never),
-  );
-  const [byCpf, byPhone, byLat] = await Promise.all(queries);
+      : Promise.resolve(null),
+  ]);
 
   const names = (docs: FirebaseFirestore.QueryDocumentSnapshot[]) =>
     docs
@@ -135,8 +141,13 @@ async function duplicateFlags(memberId: string, member: DocumentData, point: Geo
       .slice(0, 3)
       .join(", ");
 
-  if (byCpf) {
-    const others = names(byCpf.docs);
+  if (cpf) {
+    const byId = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    for (const snap of cpfSnaps) {
+      if (!snap) continue;
+      for (const doc of snap.docs) byId.set(doc.id, doc);
+    }
+    const others = names([...byId.values()]);
     if (others) flags.push({ code: "cpf-duplicado", severity: "high", message: `Mesmo CPF em outro cadastro: ${others}.` });
   }
   if (byPhone) {
@@ -154,7 +165,6 @@ async function duplicateFlags(memberId: string, member: DocumentData, point: Geo
   }
   return flags;
 }
-
 async function pixKeyFlags(memberId: string) {
   const flags: RiskFlag[] = [];
   const snap = await adminDb.collection("creditRequests").where("memberId", "==", memberId).limit(20).get();

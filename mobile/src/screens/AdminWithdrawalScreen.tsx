@@ -75,10 +75,14 @@ export function AdminWithdrawalScreen({ navigation, route }: Props) {
         ? "processando"
         : "solicitado";
 
+  function actor() {
+    const user = auth.currentUser;
+    return { decidedAt: serverTimestamp(), decidedBy: user?.uid ?? "", decidedByName: user?.displayName || user?.email || "Administrador" };
+  }
+
   async function change(nextStatus: "processando" | "pago" | "rejeitado") {
     if (!item || busy || !openItems.length) return;
-    const user = auth.currentUser;
-    const actor = { decidedAt: serverTimestamp(), decidedBy: user?.uid ?? "", decidedByName: user?.displayName || user?.email || "Administrador" };
+    const fields = actor();
     setBusy(true);
     try {
       if (nextStatus === "pago") {
@@ -98,16 +102,40 @@ export function AdminWithdrawalScreen({ navigation, route }: Props) {
             saldoBonus: bonus - (amount - debitAvailable),
             updatedAt: serverTimestamp(),
           });
-          payable.forEach((snapshot) => transaction.update(snapshot.ref, { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp(), ...actor }));
+          payable.forEach((snapshot) => transaction.update(snapshot.ref, { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp(), ...fields }));
         });
       } else {
-        await Promise.all(openItems.map((entry) => updateDoc(doc(db, "withdrawals", entry.id), { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp(), ...actor })));
+        await Promise.all(openItems.map((entry) => updateDoc(doc(db, "withdrawals", entry.id), { status: nextStatus, adminNote: note.trim(), updatedAt: serverTimestamp(), ...fields })));
       }
       // Registra quem decidiu e avisa o associado (push/e-mail). O servidor reenvia sozinho se isto falhar.
       void call("/api/admin/withdrawals/decided", { method: "POST", body: JSON.stringify({ ids: openItems.map((entry) => entry.id) }) }, "").catch(() => undefined);
     } catch (error) {
       Alert.alert("Não foi possível concluir", error instanceof Error ? error.message : "Tente novamente.");
     } finally { setBusy(false); }
+  }
+
+  async function reopen() {
+    const rejected = items.filter((entry) => entry.status === "rejeitado");
+    if (!item || busy || !rejected.length) return;
+    setBusy(true);
+    try {
+      await Promise.all(
+        rejected.map((entry) =>
+          updateDoc(doc(db, "withdrawals", entry.id), {
+            status: "solicitado",
+            adminNote: note.trim() || entry.adminNote || "Reaberto pelo administrador.",
+            updatedAt: serverTimestamp(),
+            auditedStatus: "",
+            notifiedStatus: "",
+            ...actor(),
+          }),
+        ),
+      );
+    } catch (error) {
+      Alert.alert("Não foi possível reabrir", error instanceof Error ? error.message : "Tente novamente.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!item) return <SafeAreaView style={styles.safe}><View style={styles.loading}><ActivityIndicator color={colors.green600} /></View></SafeAreaView>;
@@ -133,13 +161,32 @@ export function AdminWithdrawalScreen({ navigation, route }: Props) {
         {items.length > 1 ? <><Text style={styles.sectionTitle}>Pedidos incluídos</Text><View style={styles.card}>{items.map((entry, index) => <Row key={entry.id} icon="file-text" label={entry.requestedAt?.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) ?? "Pedido"} value={money(entry.value)} last={index === items.length - 1} />)}</View></> : null}
         {item.note ? <><Text style={styles.sectionTitle}>Observação do associado</Text><View style={styles.note}><Text style={styles.noteText}>{item.note}</Text></View></> : null}
         <Text style={styles.sectionTitle}>Nota administrativa</Text>
-        <TextInput editable={!terminal} multiline onChangeText={setNote} placeholder="Registre comprovante, motivo ou observação interna..." placeholderTextColor={colors.inkFaint} style={styles.input} value={note} />
+        <TextInput editable={!terminal || status === "rejeitado"} multiline onChangeText={setNote} placeholder="Registre comprovante, motivo ou observação interna..." placeholderTextColor={colors.inkFaint} style={styles.input} value={note} />
 
         {!terminal ? <View style={styles.actions}>
           {status === "solicitado" ? <Pressable disabled={busy} onPress={() => void change("processando")} style={styles.primary}><Feather color={colors.white} name="shield" size={16} /><Text style={styles.primaryText}>{items.length > 1 ? "Processar todos" : "Iniciar processamento"}</Text></Pressable> : null}
           {status === "processando" ? <Pressable disabled={busy} onPress={() => Alert.alert("Confirmar pagamento?", `${money(total)} será pago em um único PIX e debitado do saldo do associado.`, [{ text: "Cancelar", style: "cancel" }, { text: "Confirmar pagamento", onPress: () => void change("pago") }])} style={styles.primary}><Feather color={colors.white} name="check" size={16} /><Text style={styles.primaryText}>Liberar PIX de {money(total)}</Text></Pressable> : null}
           <Pressable disabled={busy} onPress={() => Alert.alert("Negar solicitação?", "Informe o motivo na nota administrativa antes de continuar.", [{ text: "Cancelar", style: "cancel" }, { text: "Negar", style: "destructive", onPress: () => void change("rejeitado") }])} style={styles.danger}><Feather color={colors.danger} name="x-circle" size={16} /><Text style={styles.dangerText}>{items.length > 1 ? "Negar todos" : "Negar solicitação"}</Text></Pressable>
-        </View> : <View style={styles.complete}><Feather color={status === "pago" ? colors.green700 : colors.danger} name={status === "pago" ? "check-circle" : "x-circle"} size={19} /><Text style={styles.completeText}>Processo {status === "pago" ? "pago e concluído" : "negado e encerrado"}</Text></View>}
+        </View> : (
+          <View style={styles.actions}>
+            <View style={styles.complete}><Feather color={status === "pago" ? colors.green700 : colors.danger} name={status === "pago" ? "check-circle" : "x-circle"} size={19} /><Text style={styles.completeText}>Processo {status === "pago" ? "pago e concluído" : "negado e encerrado"}</Text></View>
+            {status === "rejeitado" ? (
+              <Pressable
+                disabled={busy}
+                onPress={() =>
+                  Alert.alert("Reabrir solicitação?", "O pedido volta para análise e você poderá processar e pagar o PIX.", [
+                    { text: "Cancelar", style: "cancel" },
+                    { text: "Reabrir", onPress: () => void reopen() },
+                  ])
+                }
+                style={styles.primary}
+              >
+                <Feather color={colors.white} name="rotate-ccw" size={16} />
+                <Text style={styles.primaryText}>Reabrir e permitir o saque</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
